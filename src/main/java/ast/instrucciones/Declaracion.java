@@ -56,7 +56,21 @@ public class Declaracion extends Instruccion {
         }
         ResultadoC3D resValor = null;
         if (valor != null) {
-            resValor = (ResultadoC3D) valor.generar(entorno);
+            Expresion exprValor = valor;
+            if (exprValor instanceof ast.expresiones.LlamadaFuncion) {
+                ast.expresiones.LlamadaFuncion lf = (ast.expresiones.LlamadaFuncion) exprValor;
+                if ("leer".equals(lf.idFuncion) || "readln".equals(lf.idFuncion)) {
+                    lf.tipoEsperadoLectura = this.tipo;
+                }
+            } else if (exprValor instanceof ast.expresiones.InstanciaEstructura) {
+                ast.expresiones.InstanciaEstructura inst = (ast.expresiones.InstanciaEstructura) exprValor;
+                if (this.esArreglo) {
+                    exprValor = new ast.expresiones.ArregloLiteral(inst.valores, inst.linea, inst.columna);
+                } else if (this.tipo == TipoDato.OBJETO && this.tipoObjeto != null) {
+                    inst.nombreEstructura = this.tipoObjeto;
+                }
+            }
+            resValor = (ResultadoC3D) exprValor.generar(entorno);
         }
 
         if (this.tipo == TipoDato.NULO && resValor != null && resValor.tipo != TipoDato.ERROR) {
@@ -66,6 +80,9 @@ public class Declaracion extends Instruccion {
 
         String tipoString = (tipo == TipoDato.OBJETO && tipoObjeto != null) ? tipoObjeto : tipo.toString();
         Simbolo simNuevaVariable = new Simbolo(idVariable, tipoString, "Variable");
+        if (this.esArreglo) {
+            simNuevaVariable.dimensionesArreglo.add(1);
+        }
 
         entorno.insertar(simNuevaVariable);
 
@@ -75,11 +92,19 @@ public class Declaracion extends Instruccion {
         ));
 
         if (resValor != null && resValor.tipo != TipoDato.ERROR) {
-            boolean esValida = ValidadorTipos.validarAsignacion(this.tipo, resValor.tipo);
+            boolean esValida;
+            if (this.esArreglo) {
+                esValida = (resValor.tipo == TipoDato.NULO) || (resValor.esArreglo && ValidadorTipos.validarAsignacion(this.tipo, resValor.tipo));
+            } else if (resValor.esArreglo) {
+                esValida = false;
+            } else {
+                esValida = ValidadorTipos.validarAsignacion(this.tipo, resValor.tipo);
+            }
+
             if (!esValida) {
                 GestorErrores.getInstancia().agregarError(
                         TipoError.SEMANTICO,
-                        "Incompatibilidad de tipos: No se puede inicializar un '" + this.tipo + "' con un valor '" + resValor.tipo + "'.",
+                        "Incompatibilidad de tipos: No se puede inicializar un '" + this.tipo + (this.esArreglo ? "[]" : "") + "' con un valor '" + resValor.tipo + (resValor.esArreglo ? "[]" : "") + "'.",
                         linea, columna
                 );
                 return null;
@@ -95,7 +120,7 @@ public class Declaracion extends Instruccion {
                             esCompatible = true;
                             break;
                         }
-                        Simbolo simClaseActual = entorno.buscar(claseActual);
+                        Simbolo simClaseActual = entorno.buscarClase(claseActual);
                         if (simClaseActual != null && "Clase".equals(simClaseActual.categoria)) {
                             claseActual = simClaseActual.clasePadre;
                         } else {
@@ -114,9 +139,15 @@ public class Declaracion extends Instruccion {
                 }
             }
 
-            gen.agregarCuarteta(new SetStack3D(t_posicion, resValor.valorC3D));
+            cuartetas.Operando3D valorFinal = resValor.valorC3D;
+            if (!this.esArreglo && this.tipo == TipoDato.DECIMAL && resValor.tipo != TipoDato.DECIMAL) {
+                AccesoTemporal tConv = new AccesoTemporal(gen.generarTemporal());
+                gen.agregarCuarteta(new cuartetas.Casteo3D(tConv, valorFinal, "DECIMAL"));
+                valorFinal = tConv;
+            }
+            gen.agregarCuarteta(new SetStack3D(t_posicion, valorFinal));
         } else {
-            gen.agregarCuarteta(new SetStack3D(t_posicion, new Literal3D("0")));
+            gen.agregarCuarteta(new SetStack3D(t_posicion, new Literal3D(!this.esArreglo && this.tipo == TipoDato.DECIMAL ? "0.0" : "0")));
         }
 
         return null;

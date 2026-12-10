@@ -42,7 +42,6 @@ public class ValidadorTipos {
             return TipoDato.BOOLEANO;
         }
 
-        if (izq == TipoDato.OBJETO || der == TipoDato.OBJETO) return TipoDato.BOOLEANO;
         return TipoDato.ERROR;
     }
 
@@ -70,7 +69,7 @@ public class ValidadorTipos {
         switch (tipoString.toLowerCase()) {
             case "entero": case "int": case "numerus":
                 return TipoDato.ENTERO;
-            case "flotante": case "double": case "decimalis": case "decimal":
+            case "flotante": case "double": case "float": case "decimalis": case "decimal":
                 return TipoDato.DECIMAL;
             case "bool": case "boolean": case "verum": case "falsus": case "booleano":
                 return TipoDato.BOOLEANO;
@@ -98,10 +97,10 @@ public class ValidadorTipos {
     public static boolean validarAsignacion(TipoDato destino, TipoDato origen) {
         if (destino == TipoDato.ERROR || origen == TipoDato.ERROR) return false;
 
+        // Permitir asignar null a un objeto
         if (destino == TipoDato.OBJETO && origen == TipoDato.NULO) return true;
+        // Permite asignar un Objeto a otra variable Objeto
         if (destino == TipoDato.OBJETO && origen == TipoDato.OBJETO) return true;
-
-        if (destino == TipoDato.OBJETO && origen == TipoDato.DECIMAL) return true;
 
         if (destino.ordinal() >= 5 || origen.ordinal() >= 5) return false;
 

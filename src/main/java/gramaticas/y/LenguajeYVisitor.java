@@ -65,6 +65,13 @@ public interface LenguajeYVisitor<T> extends ParseTreeVisitor<T> {
 	 */
 	T visitTipoDato(LenguajeYParser.TipoDatoContext ctx);
 	/**
+	 * Visit a parse tree produced by the {@code InstEstructura}
+	 * labeled alternative in {@link LenguajeYParser#instruccion}.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	T visitInstEstructura(LenguajeYParser.InstEstructuraContext ctx);
+	/**
 	 * Visit a parse tree produced by the {@code InstDeclaracion}
 	 * labeled alternative in {@link LenguajeYParser#instruccion}.
 	 * @param ctx the parse tree
@@ -127,6 +134,13 @@ public interface LenguajeYVisitor<T> extends ParseTreeVisitor<T> {
 	 * @return the visitor result
 	 */
 	T visitInstImprimir(LenguajeYParser.InstImprimirContext ctx);
+	/**
+	 * Visit a parse tree produced by the {@code InstLeer}
+	 * labeled alternative in {@link LenguajeYParser#instruccion}.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	T visitInstLeer(LenguajeYParser.InstLeerContext ctx);
 	/**
 	 * Visit a parse tree produced by the {@code InstIf}
 	 * labeled alternative in {@link LenguajeYParser#instruccion}.
@@ -320,6 +334,13 @@ public interface LenguajeYVisitor<T> extends ParseTreeVisitor<T> {
 	 * @return the visitor result
 	 */
 	T visitExprFalso(LenguajeYParser.ExprFalsoContext ctx);
+	/**
+	 * Visit a parse tree produced by the {@code ExprUnario}
+	 * labeled alternative in {@link LenguajeYParser#expresion}.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	T visitExprUnario(LenguajeYParser.ExprUnarioContext ctx);
 	/**
 	 * Visit a parse tree produced by the {@code ExprVerdadero}
 	 * labeled alternative in {@link LenguajeYParser#expresion}.

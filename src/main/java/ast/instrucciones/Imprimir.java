@@ -23,6 +23,14 @@ public class Imprimir extends Instruccion {
     @Override
     public Object generar(TablaSimbolos entorno) {
         GeneradorC3D gen = GeneradorC3D.getInstancia();
+
+        if (expresion == null) {
+            if (saltoDeLinea) {
+                gen.agregarCuarteta(new Print3D("c", new cuartetas.Literal3D("10")));
+            }
+            return null;
+        }
+
         ResultadoC3D res = (ResultadoC3D) expresion.generar(entorno);
 
         if (res == null || res.tipo == TipoDato.ERROR) {

@@ -1,4 +1,4 @@
-// Generated from C:/Users/Hp/IntelliJProjects/CodexLatinusV3/src/main/antlr4/pigLatin/PigLatin.g4 by ANTLR 4.13.2
+// Generated from src/main/antlr4/pigLatin/PigLatin.g4 by ANTLR 4.13.2
 package gramaticas.pigLatin;
 import org.antlr.v4.runtime.tree.ParseTreeVisitor;
 
@@ -29,13 +29,6 @@ public interface PigLatinVisitor<T> extends ParseTreeVisitor<T> {
 	 */
 	T visitSeccionVariables(PigLatinParser.SeccionVariablesContext ctx);
 	/**
-	 * Visit a parse tree produced by the {@code DeclNormal}
-	 * labeled alternative in {@link PigLatinParser#declaracion}.
-	 * @param ctx the parse tree
-	 * @return the visitor result
-	 */
-	T visitDeclNormal(PigLatinParser.DeclNormalContext ctx);
-	/**
 	 * Visit a parse tree produced by the {@code DeclObjetoNovus}
 	 * labeled alternative in {@link PigLatinParser#declaracion}.
 	 * @param ctx the parse tree
@@ -49,6 +42,20 @@ public interface PigLatinVisitor<T> extends ParseTreeVisitor<T> {
 	 * @return the visitor result
 	 */
 	T visitDeclObjetoNull(PigLatinParser.DeclObjetoNullContext ctx);
+	/**
+	 * Visit a parse tree produced by the {@code DeclNormal}
+	 * labeled alternative in {@link PigLatinParser#declaracion}.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	T visitDeclNormal(PigLatinParser.DeclNormalContext ctx);
+	/**
+	 * Visit a parse tree produced by the {@code DeclBooleanoCorto}
+	 * labeled alternative in {@link PigLatinParser#declaracion}.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	T visitDeclBooleanoCorto(PigLatinParser.DeclBooleanoCortoContext ctx);
 	/**
 	 * Visit a parse tree produced by the {@code DeclArreglo}
 	 * labeled alternative in {@link PigLatinParser#declaracion}.
@@ -262,6 +269,13 @@ public interface PigLatinVisitor<T> extends ParseTreeVisitor<T> {
 	 * @return the visitor result
 	 */
 	T visitExprFalsus(PigLatinParser.ExprFalsusContext ctx);
+	/**
+	 * Visit a parse tree produced by the {@code ExprUnario}
+	 * labeled alternative in {@link PigLatinParser#expresion}.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	T visitExprUnario(PigLatinParser.ExprUnarioContext ctx);
 	/**
 	 * Visit a parse tree produced by the {@code ExprOr}
 	 * labeled alternative in {@link PigLatinParser#expresion}.

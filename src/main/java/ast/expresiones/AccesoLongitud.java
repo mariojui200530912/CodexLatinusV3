@@ -26,10 +26,12 @@ public class AccesoLongitud extends Expresion {
 
     @Override
     public Object generar(TablaSimbolos entorno) {
-        GeneradorC3D gen = GeneradorC3D.getInstancia();
-
-        // Evaluar el objeto o primitivo base
         ResultadoC3D resBase = (ResultadoC3D) base.generar(entorno);
+        return generarDesdeBase(resBase, linea, columna);
+    }
+
+    public static ResultadoC3D generarDesdeBase(ResultadoC3D resBase, int linea, int columna) {
+        GeneradorC3D gen = GeneradorC3D.getInstancia();
 
         if (resBase == null || resBase.tipo == TipoDato.ERROR) {
             return new ResultadoC3D(null, TipoDato.ERROR);
@@ -37,8 +39,16 @@ public class AccesoLongitud extends Expresion {
 
         AccesoTemporal t_resultado = new AccesoTemporal(gen.generarTemporal());
 
+        // RESOLUCION PARA ARREGLOS (debe evaluarse ANTES de CADENA para soportar String[].length)
+        if (resBase.esArreglo) {
+            // Layout en Heap: Heap[base] = numDims, Heap[base + 1] = tamaño de la 1ra dimensión
+            AccesoTemporal t_dirTam = new AccesoTemporal(gen.generarTemporal());
+            gen.agregarCuarteta(new OperacionBinaria3D(t_dirTam, resBase.valorC3D, "+", new Literal3D("1")));
+            gen.agregarCuarteta(new GetHeap3D(t_resultado, t_dirTam));
+            return new ResultadoC3D(t_resultado, TipoDato.ENTERO);
+        }
         // RESOLUCION PARA CADENAS (Contar hasta encontrar el -1)
-        if (resBase.tipo == TipoDato.CADENA) {
+        else if (resBase.tipo == TipoDato.CADENA) {
             String L_Inicio = gen.generarEtiqueta();
             String L_Fin = gen.generarEtiqueta();
 
@@ -58,12 +68,6 @@ public class AccesoLongitud extends Expresion {
             gen.agregarCuarteta(new Goto3D(L_Inicio));
             gen.agregarCuarteta(new DefinicionEtiqueta3D(L_Fin));
 
-            return new ResultadoC3D(t_resultado, TipoDato.ENTERO);
-        }
-        // RESOLUCION PARA ARREGLOS (Lectura directa de tamaño)
-        else if (resBase.esArreglo) {
-            // Leemos el tamaño directamente desde Heap[base]
-            gen.agregarCuarteta(new GetHeap3D(t_resultado, resBase.valorC3D));
             return new ResultadoC3D(t_resultado, TipoDato.ENTERO);
         }
         // VALIDACION SEMANTICA (Error si no es Cadena ni Arreglo)

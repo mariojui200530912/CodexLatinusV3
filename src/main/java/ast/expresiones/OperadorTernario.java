@@ -31,7 +31,10 @@ public class OperadorTernario extends Expresion {
         GeneradorC3D gen = GeneradorC3D.getInstancia();
 
         ResultadoC3D resCond = (ResultadoC3D) condicion.generar(entorno);
-        if (resCond != null && resCond.tipo != TipoDato.BOOLEANO) {
+        if (resCond == null || resCond.tipo == TipoDato.ERROR) {
+            return new ResultadoC3D(null, TipoDato.ERROR);
+        }
+        if (resCond.tipo != TipoDato.BOOLEANO) {
             GestorErrores.getInstancia().agregarError(TipoError.SEMANTICO, "La condición del operador ternario debe ser booleana.", linea, columna);
             return new ResultadoC3D(null, TipoDato.ERROR);
         }
@@ -60,9 +63,38 @@ public class OperadorTernario extends Expresion {
             gen.agregarCuarteta(new Asignacion3D(t_resultado, resF.valorC3D));
         }
 
-        // Si los tipos son diferentes, idealmente deberías lanzar un error semántico aquí comparando resV.tipo y resF.tipo
         gen.agregarCuarteta(new DefinicionEtiqueta3D(L_Salida));
 
-        return new ResultadoC3D(t_resultado, resV.tipo);
+        if (resV == null || resF == null || resV.tipo == TipoDato.ERROR || resF.tipo == TipoDato.ERROR) {
+            return new ResultadoC3D(null, TipoDato.ERROR);
+        }
+
+        TipoDato tipoFinal = resV.tipo;
+        String tipoObjFinal = resV.tipoStringOriginal;
+        boolean esArrFinal = resV.esArreglo;
+
+        if (resV.tipo == TipoDato.NULO && (resF.tipo == TipoDato.OBJETO || resF.esArreglo)) {
+            tipoFinal = resF.tipo;
+            tipoObjFinal = resF.tipoStringOriginal;
+            esArrFinal = resF.esArreglo;
+        } else if (resF.tipo == TipoDato.NULO && (resV.tipo == TipoDato.OBJETO || resV.esArreglo)) {
+            // mantener resV
+        } else if ((resV.tipo == TipoDato.ENTERO && resF.tipo == TipoDato.DECIMAL)
+                || (resV.tipo == TipoDato.DECIMAL && resF.tipo == TipoDato.ENTERO)) {
+            tipoFinal = TipoDato.DECIMAL;
+        } else if (resV.tipo != resF.tipo || resV.esArreglo != resF.esArreglo) {
+            GestorErrores.getInstancia().agregarError(
+                    TipoError.SEMANTICO,
+                    "Incompatibilidad de tipos en el operador ternario: rama verdadera '" + resV.tipo
+                            + "' vs rama falsa '" + resF.tipo + "'.",
+                    linea, columna
+            );
+            return new ResultadoC3D(null, TipoDato.ERROR);
+        }
+
+        ResultadoC3D resFinal = new ResultadoC3D(t_resultado, tipoFinal);
+        resFinal.tipoStringOriginal = tipoObjFinal;
+        resFinal.esArreglo = esArrFinal;
+        return resFinal;
     }
 }

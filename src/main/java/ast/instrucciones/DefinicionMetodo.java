@@ -22,6 +22,8 @@ public class DefinicionMetodo extends Instruccion {
     public List<DefinicionFuncion.ParametroFormal> parametros;
     public List<Instruccion> bloque;
     public String visibilidad;
+    public boolean esOverride;
+    public boolean retornaArreglo;
 
     public DefinicionMetodo(String idMetodo, TipoDato tipoRetorno, String tipoObjetoRetorno, List<DefinicionFuncion.ParametroFormal> parametros, List<Instruccion> bloque, String visibilidad, int linea, int columna) {
         super(linea, columna);
@@ -38,21 +40,27 @@ public class DefinicionMetodo extends Instruccion {
         GeneradorC3D gen = GeneradorC3D.getInstancia();
 
         this.nombreClase = entornoClase.nombreEntorno.replace("Clase_", "");
+        String firmaMetodo = semantico.ValidadorAcceso.construirFirmaMetodo(idMetodo, parametros);
 
-        Simbolo simMetodo = entornoClase.buscarLocal(idMetodo);
+        Simbolo simMetodo = entornoClase.buscarLocal(firmaMetodo);
         if (simMetodo == null) {
             String tipoStr = (tipoRetorno == TipoDato.OBJETO && tipoObjetoRetorno != null) ? tipoObjetoRetorno : tipoRetorno.toString();
             simMetodo = new Simbolo(idMetodo, tipoStr, "Metodo", visibilidad, null);
-            entornoClase.insertar(simMetodo);
+            simMetodo.firmaMetodo = firmaMetodo;
+            simMetodo.clasePropietaria = this.nombreClase;
+            entornoClase.tabla.put(firmaMetodo, simMetodo);
         }
 
         simMetodo.parametros.clear();
 
-        String nombreUnicoMetodo = nombreClase + "_" + idMetodo;
+        String nombreUnicoMetodo = nombreClase + "_" + firmaMetodo;
         TablaSimbolos entornoLocal = new TablaSimbolos(entornoClase, "Metodo_" + nombreUnicoMetodo);
         entornoLocal.offset = 1;
         String tipoStr = (tipoRetorno == TipoDato.OBJETO && tipoObjetoRetorno != null) ? tipoObjetoRetorno : tipoRetorno.toString();
         Simbolo simRetorno = new Simbolo("$retorno", tipoStr, "Metadato");
+        if (this.retornaArreglo) {
+            simRetorno.dimensionesArreglo.add(1);
+        }
         simRetorno.direccionMemoria = 0;
         entornoLocal.tabla.put("$retorno", simRetorno);
 
@@ -72,6 +80,9 @@ public class DefinicionMetodo extends Instruccion {
 
                 String tipoParamStr = (param.tipo == TipoDato.OBJETO) ? param.tipoObjeto : param.tipo.toString();
                 Simbolo simParam = new Simbolo(param.id, tipoParamStr, "Variable");
+                if (param.esArreglo) {
+                    simParam.dimensionesArreglo.add(1);
+                }
 
                 entornoLocal.insertar(simParam);
                 simMetodo.parametros.add(simParam);

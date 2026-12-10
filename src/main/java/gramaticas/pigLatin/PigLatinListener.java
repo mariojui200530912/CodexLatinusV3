@@ -1,4 +1,4 @@
-// Generated from C:/Users/Hp/IntelliJProjects/CodexLatinusV3/src/main/antlr4/pigLatin/PigLatin.g4 by ANTLR 4.13.2
+// Generated from src/main/antlr4/pigLatin/PigLatin.g4 by ANTLR 4.13.2
 package gramaticas.pigLatin;
 import org.antlr.v4.runtime.tree.ParseTreeListener;
 
@@ -38,18 +38,6 @@ public interface PigLatinListener extends ParseTreeListener {
 	 */
 	void exitSeccionVariables(PigLatinParser.SeccionVariablesContext ctx);
 	/**
-	 * Enter a parse tree produced by the {@code DeclNormal}
-	 * labeled alternative in {@link PigLatinParser#declaracion}.
-	 * @param ctx the parse tree
-	 */
-	void enterDeclNormal(PigLatinParser.DeclNormalContext ctx);
-	/**
-	 * Exit a parse tree produced by the {@code DeclNormal}
-	 * labeled alternative in {@link PigLatinParser#declaracion}.
-	 * @param ctx the parse tree
-	 */
-	void exitDeclNormal(PigLatinParser.DeclNormalContext ctx);
-	/**
 	 * Enter a parse tree produced by the {@code DeclObjetoNovus}
 	 * labeled alternative in {@link PigLatinParser#declaracion}.
 	 * @param ctx the parse tree
@@ -73,6 +61,30 @@ public interface PigLatinListener extends ParseTreeListener {
 	 * @param ctx the parse tree
 	 */
 	void exitDeclObjetoNull(PigLatinParser.DeclObjetoNullContext ctx);
+	/**
+	 * Enter a parse tree produced by the {@code DeclNormal}
+	 * labeled alternative in {@link PigLatinParser#declaracion}.
+	 * @param ctx the parse tree
+	 */
+	void enterDeclNormal(PigLatinParser.DeclNormalContext ctx);
+	/**
+	 * Exit a parse tree produced by the {@code DeclNormal}
+	 * labeled alternative in {@link PigLatinParser#declaracion}.
+	 * @param ctx the parse tree
+	 */
+	void exitDeclNormal(PigLatinParser.DeclNormalContext ctx);
+	/**
+	 * Enter a parse tree produced by the {@code DeclBooleanoCorto}
+	 * labeled alternative in {@link PigLatinParser#declaracion}.
+	 * @param ctx the parse tree
+	 */
+	void enterDeclBooleanoCorto(PigLatinParser.DeclBooleanoCortoContext ctx);
+	/**
+	 * Exit a parse tree produced by the {@code DeclBooleanoCorto}
+	 * labeled alternative in {@link PigLatinParser#declaracion}.
+	 * @param ctx the parse tree
+	 */
+	void exitDeclBooleanoCorto(PigLatinParser.DeclBooleanoCortoContext ctx);
 	/**
 	 * Enter a parse tree produced by the {@code DeclArreglo}
 	 * labeled alternative in {@link PigLatinParser#declaracion}.
@@ -437,6 +449,18 @@ public interface PigLatinListener extends ParseTreeListener {
 	 * @param ctx the parse tree
 	 */
 	void exitExprFalsus(PigLatinParser.ExprFalsusContext ctx);
+	/**
+	 * Enter a parse tree produced by the {@code ExprUnario}
+	 * labeled alternative in {@link PigLatinParser#expresion}.
+	 * @param ctx the parse tree
+	 */
+	void enterExprUnario(PigLatinParser.ExprUnarioContext ctx);
+	/**
+	 * Exit a parse tree produced by the {@code ExprUnario}
+	 * labeled alternative in {@link PigLatinParser#expresion}.
+	 * @param ctx the parse tree
+	 */
+	void exitExprUnario(PigLatinParser.ExprUnarioContext ctx);
 	/**
 	 * Enter a parse tree produced by the {@code ExprOr}
 	 * labeled alternative in {@link PigLatinParser#expresion}.

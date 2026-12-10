@@ -71,6 +71,9 @@ public class NodoMientras extends Instruccion {
         TablaSimbolos entornoMientras = new TablaSimbolos(entorno, "Mientras");
         entornoMientras.esCiclo = true;
 
+        entornoMientras.etiquetaBreak = L_Falso;
+        entornoMientras.etiquetaContinue = L_Inicio;
+
         if (bloque != null) {
             for (Instruccion inst : bloque) {
                 if (inst != null) inst.generar(entornoMientras);

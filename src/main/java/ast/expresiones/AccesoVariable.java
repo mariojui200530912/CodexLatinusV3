@@ -49,6 +49,9 @@ public class AccesoVariable extends Expresion {
         }
 
         if (esAtributo) {
+            if (!semantico.ValidadorAcceso.puedeAccederMiembro(entorno, sim, "atributo", linea, columna)) {
+                return new ResultadoC3D(null, TipoDato.ERROR);
+            }
             AccesoTemporal t_posThis = new AccesoTemporal(gen.generarTemporal());
             gen.agregarCuarteta(new OperacionBinaria3D(
                     t_posThis, new PunteroGlobal3D("P"), "+", new Literal3D("1")
@@ -65,6 +68,7 @@ public class AccesoVariable extends Expresion {
             if (esDestino) {
                 ResultadoC3D res = new ResultadoC3D(t_posAttr, this.tipo);
                 if (this.tipo == TipoDato.OBJETO) res.tipoStringOriginal = sim.tipo;
+                if (sim.dimensionesArreglo != null && !sim.dimensionesArreglo.isEmpty()) res.esArreglo = true;
                 return res;
             }
 
@@ -73,6 +77,7 @@ public class AccesoVariable extends Expresion {
 
             ResultadoC3D res = new ResultadoC3D(t_valor, this.tipo);
             if (this.tipo == TipoDato.OBJETO) res.tipoStringOriginal = sim.tipo;
+            if (sim.dimensionesArreglo != null && !sim.dimensionesArreglo.isEmpty()) res.esArreglo = true;
             return res;
         }
 
@@ -84,6 +89,7 @@ public class AccesoVariable extends Expresion {
         if (esDestino) {
             ResultadoC3D res = new ResultadoC3D(t_posicion, this.tipo);
             if (this.tipo == TipoDato.OBJETO) res.tipoStringOriginal = sim.tipo;
+            if (sim.dimensionesArreglo != null && !sim.dimensionesArreglo.isEmpty()) res.esArreglo = true;
             return res;
         }
 
@@ -92,6 +98,10 @@ public class AccesoVariable extends Expresion {
 
         ResultadoC3D res = new ResultadoC3D(t_valor, this.tipo);
         if (this.tipo == TipoDato.OBJETO) res.tipoStringOriginal = sim.tipo;
+
+        if (sim.dimensionesArreglo != null && !sim.dimensionesArreglo.isEmpty()) {
+            res.esArreglo = true;
+        }
         return res;
     }
 }

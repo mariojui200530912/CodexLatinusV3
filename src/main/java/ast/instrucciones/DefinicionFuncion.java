@@ -60,6 +60,10 @@ public class DefinicionFuncion extends Instruccion {
                 String tipoParamStr = (param.tipo == TipoDato.OBJETO) ? param.tipoObjeto : param.tipo.toString();
                 Simbolo simParam = new Simbolo(param.id, tipoParamStr, "Variable");
 
+                if (param.esArreglo) {
+                    simParam.dimensionesArreglo.add(1); // O el valor que corresponda
+                }
+
                 // Le asignamos su posicion en el Stack a este parametro y guardamos en la tabla
                 entornoLocal.insertar(simParam);
                 simFuncion.parametros.add(simParam);
@@ -89,6 +93,8 @@ public class DefinicionFuncion extends Instruccion {
         public TipoDato tipo;
         public String tipoObjeto;
         public String id;
+        public boolean esArreglo;
+
         public ParametroFormal(TipoDato tipo, String tipoObjeto, String id) {
             this.tipo = tipo; this.tipoObjeto = tipoObjeto; this.id = id;
         }

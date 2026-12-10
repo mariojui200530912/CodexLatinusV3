@@ -46,11 +46,27 @@ public class OperacionUnaria extends Expresion {
             return new ResultadoC3D(temporalResultado, TipoDato.BOOLEANO);
         }
         else if (operador.equals("-")) {
-            // Negacion aritmetica: resultado = 0 - valor
+            if (resExpr.tipo != TipoDato.ENTERO && resExpr.tipo != TipoDato.DECIMAL) {
+                GestorErrores.getInstancia().agregarError(
+                        TipoError.SEMANTICO, "El operador unario '-' requiere una expresión numérica.", linea, columna
+                );
+                return new ResultadoC3D(null, TipoDato.ERROR);
+            }
+            // Negacion aritmetica: resultado = 0 - valor (flotante o entero según tipo)
+            boolean esFlotante = (resExpr.tipo == TipoDato.DECIMAL);
             gen.agregarCuarteta(new OperacionBinaria3D(
-                    temporalResultado, new Literal3D("0"), "-", resExpr.valorC3D
+                    temporalResultado, new Literal3D(esFlotante ? "0.0" : "0"), "-", resExpr.valorC3D, esFlotante
             ));
             return new ResultadoC3D(temporalResultado, resExpr.tipo);
+        }
+        else if (operador.equals("+")) {
+            if (resExpr.tipo != TipoDato.ENTERO && resExpr.tipo != TipoDato.DECIMAL) {
+                GestorErrores.getInstancia().agregarError(
+                        TipoError.SEMANTICO, "El operador unario '+' requiere una expresión numérica.", linea, columna
+                );
+                return new ResultadoC3D(null, TipoDato.ERROR);
+            }
+            return resExpr;
         }
 
         return new ResultadoC3D(null, TipoDato.ERROR);

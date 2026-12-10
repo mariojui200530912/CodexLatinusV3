@@ -14,6 +14,7 @@ public class DefinicionClase extends Instruccion {
     public String nombreClase;
     public String clasePadre;
     public String visibilidad;
+    public String paquete;
     public List<Instruccion> miembros;
 
     public DefinicionClase(String nombreClase, String clasePadre, String visibilidad, List<Instruccion> miembros, int linea, int columna) {
@@ -34,10 +35,14 @@ public class DefinicionClase extends Instruccion {
         }
 
         Simbolo simClase = new Simbolo(nombreClase, "Objeto", "Clase", visibilidad, clasePadre);
+        simClase.paquete = (this.paquete != null) ? this.paquete : "";
+        simClase.clasePropietaria = nombreClase;
         TablaSimbolos entornoClase = new TablaSimbolos(entornoGlobal, "Clase_" + nombreClase);
         GeneradorC3D.getInstancia().guardarEntornoClase(nombreClase, entornoClase);
+        GeneradorC3D.getInstancia().guardarDefinicionClase(nombreClase, this);
 
-        int offsetAtributos = 0;
+        // Slot 0 reservado para ID runtime (V-Table / polimorfismo); los atributos inician en offset 1
+        int offsetAtributos = 1;
         List<String> vTableFirmas = new ArrayList<>();
         List<String> vTableEtiquetasC3D = new ArrayList<>();
 
@@ -50,7 +55,7 @@ public class DefinicionClase extends Instruccion {
 
                 for (Simbolo paramPadre : simPadre.parametros) {
                     if (paramPadre.categoria.equals("Atributo")) {
-                        entornoClase.insertar(paramPadre);
+                        entornoClase.tabla.put(paramPadre.id, paramPadre);
                     }
                 }
 
@@ -63,12 +68,13 @@ public class DefinicionClase extends Instruccion {
             }
         }
 
-        // Registrar Atributos Propios y construir V-Table (Polimorfismo)
+        // Registrar Atributos Propios y construir V-Table (Polimorfismo + Sobrecarga)
         for (Instruccion miembro : miembros) {
             if (miembro instanceof DeclaracionAtributo) {
                 DeclaracionAtributo attr = (DeclaracionAtributo) miembro;
                 String tipoString = attr.tipoObjeto != null ? attr.tipoObjeto : attr.tipo.toString();
                 Simbolo simAttr = new Simbolo(attr.idVariable, tipoString, "Atributo", attr.visibilidad, null);
+                simAttr.clasePropietaria = nombreClase;
 
                 if (attr.esArreglo) {
                     simAttr.dimensionesArreglo.add(1);
@@ -76,22 +82,58 @@ public class DefinicionClase extends Instruccion {
 
                 simAttr.direccionMemoria = offsetAtributos++;
                 simClase.parametros.add(simAttr);
-                entornoClase.insertar(simAttr);
+                entornoClase.tabla.put(simAttr.id, simAttr);
             }
             else if (miembro instanceof DefinicionMetodo) {
                 DefinicionMetodo met = (DefinicionMetodo) miembro;
-                String etiquetaC3D = nombreClase + "_" + met.idMetodo;
+                String firmaMetodo = semantico.ValidadorAcceso.construirFirmaMetodo(met.idMetodo, met.parametros);
+                String etiquetaC3D = nombreClase + "_" + firmaMetodo;
 
-                Simbolo simMetodo = new Simbolo(met.idMetodo, met.tipoRetorno.toString(), "Metodo", met.visibilidad, null);
-                entornoClase.insertar(simMetodo);
+                if (entornoClase.buscarLocal(firmaMetodo) != null) {
+                    GestorErrores.getInstancia().agregarError(
+                            TipoError.SEMANTICO,
+                            "Firma duplicada: '" + met.idMetodo + "' con los mismos parámetros ya está definido en la clase '" + nombreClase + "'.",
+                            met.linea, met.columna
+                    );
+                    continue;
+                }
+
+                String tipoRetornoStr = (met.tipoObjetoRetorno != null) ? met.tipoObjetoRetorno : met.tipoRetorno.toString();
+                Simbolo simMetodo = new Simbolo(met.idMetodo, tipoRetornoStr, "Metodo", met.visibilidad, null);
+                simMetodo.firmaMetodo = firmaMetodo;
+                simMetodo.clasePropietaria = nombreClase;
+                if (met.retornaArreglo) {
+                    simMetodo.dimensionesArreglo.add(1);
+                }
+
+                // Pre-registrar firma de parámetros ('this' + parámetros formales) para soportar llamadas adelantadas y sobrecarga
+                simMetodo.parametros.add(new Simbolo("this", nombreClase, "Variable"));
+                if (met.parametros != null) {
+                    for (DefinicionFuncion.ParametroFormal p : met.parametros) {
+                        String tipoParamStr = (p.tipo == semantico.TipoDato.OBJETO && p.tipoObjeto != null) ? p.tipoObjeto : p.tipo.toString();
+                        Simbolo simParam = new Simbolo(p.id, tipoParamStr, "Variable");
+                        if (p.esArreglo) {
+                            simParam.dimensionesArreglo.add(1);
+                        }
+                        simMetodo.parametros.add(simParam);
+                    }
+                }
+                entornoClase.tabla.put(firmaMetodo, simMetodo);
 
                 if (met.idMetodo.equals(nombreClase)) continue;
 
-                int indexOverride = vTableFirmas.indexOf(met.idMetodo);
+                int indexOverride = vTableFirmas.indexOf(firmaMetodo);
+                if (met.esOverride && indexOverride == -1) {
+                    GestorErrores.getInstancia().agregarError(
+                            TipoError.SEMANTICO,
+                            "@Override inválido: el método '" + met.idMetodo + "' con esa firma no sobrescribe ningún método de la clase padre.",
+                            met.linea, met.columna
+                    );
+                }
                 if (indexOverride != -1) {
                     vTableEtiquetasC3D.set(indexOverride, etiquetaC3D);
                 } else {
-                    vTableFirmas.add(met.idMetodo);
+                    vTableFirmas.add(firmaMetodo);
                     vTableEtiquetasC3D.add(etiquetaC3D);
                 }
             }

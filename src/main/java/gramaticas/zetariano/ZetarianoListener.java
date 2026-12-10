@@ -18,6 +18,36 @@ public interface ZetarianoListener extends ParseTreeListener {
 	 */
 	void exitPrograma(ZetarianoParser.ProgramaContext ctx);
 	/**
+	 * Enter a parse tree produced by {@link ZetarianoParser#declaracionPaquete}.
+	 * @param ctx the parse tree
+	 */
+	void enterDeclaracionPaquete(ZetarianoParser.DeclaracionPaqueteContext ctx);
+	/**
+	 * Exit a parse tree produced by {@link ZetarianoParser#declaracionPaquete}.
+	 * @param ctx the parse tree
+	 */
+	void exitDeclaracionPaquete(ZetarianoParser.DeclaracionPaqueteContext ctx);
+	/**
+	 * Enter a parse tree produced by {@link ZetarianoParser#importacion}.
+	 * @param ctx the parse tree
+	 */
+	void enterImportacion(ZetarianoParser.ImportacionContext ctx);
+	/**
+	 * Exit a parse tree produced by {@link ZetarianoParser#importacion}.
+	 * @param ctx the parse tree
+	 */
+	void exitImportacion(ZetarianoParser.ImportacionContext ctx);
+	/**
+	 * Enter a parse tree produced by {@link ZetarianoParser#nombreCalificado}.
+	 * @param ctx the parse tree
+	 */
+	void enterNombreCalificado(ZetarianoParser.NombreCalificadoContext ctx);
+	/**
+	 * Exit a parse tree produced by {@link ZetarianoParser#nombreCalificado}.
+	 * @param ctx the parse tree
+	 */
+	void exitNombreCalificado(ZetarianoParser.NombreCalificadoContext ctx);
+	/**
 	 * Enter a parse tree produced by {@link ZetarianoParser#definicionClase}.
 	 * @param ctx the parse tree
 	 */
@@ -382,6 +412,18 @@ public interface ZetarianoListener extends ParseTreeListener {
 	 */
 	void exitExprFalse(ZetarianoParser.ExprFalseContext ctx);
 	/**
+	 * Enter a parse tree produced by the {@code ExprFloat}
+	 * labeled alternative in {@link ZetarianoParser#expresion}.
+	 * @param ctx the parse tree
+	 */
+	void enterExprFloat(ZetarianoParser.ExprFloatContext ctx);
+	/**
+	 * Exit a parse tree produced by the {@code ExprFloat}
+	 * labeled alternative in {@link ZetarianoParser#expresion}.
+	 * @param ctx the parse tree
+	 */
+	void exitExprFloat(ZetarianoParser.ExprFloatContext ctx);
+	/**
 	 * Enter a parse tree produced by the {@code ExprCaracter}
 	 * labeled alternative in {@link ZetarianoParser#expresion}.
 	 * @param ctx the parse tree
@@ -489,6 +531,18 @@ public interface ZetarianoListener extends ParseTreeListener {
 	 * @param ctx the parse tree
 	 */
 	void exitExprInstanciaArreglo(ZetarianoParser.ExprInstanciaArregloContext ctx);
+	/**
+	 * Enter a parse tree produced by the {@code ExprUnario}
+	 * labeled alternative in {@link ZetarianoParser#expresion}.
+	 * @param ctx the parse tree
+	 */
+	void enterExprUnario(ZetarianoParser.ExprUnarioContext ctx);
+	/**
+	 * Exit a parse tree produced by the {@code ExprUnario}
+	 * labeled alternative in {@link ZetarianoParser#expresion}.
+	 * @param ctx the parse tree
+	 */
+	void exitExprUnario(ZetarianoParser.ExprUnarioContext ctx);
 	/**
 	 * Enter a parse tree produced by the {@code ExprTernario}
 	 * labeled alternative in {@link ZetarianoParser#expresion}.

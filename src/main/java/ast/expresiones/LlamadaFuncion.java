@@ -2,13 +2,7 @@ package ast.expresiones;
 
 import ast.Expresion;
 import ast.ResultadoC3D;
-import cuartetas.AccesoTemporal;
-import cuartetas.Asignacion3D;
-import cuartetas.Call3D;
-import cuartetas.GetStack3D;
-import cuartetas.Literal3D;
-import cuartetas.OperacionBinaria3D;
-import cuartetas.SetStack3D;
+import cuartetas.*;
 import errores.GestorErrores;
 import errores.TipoError;
 import generador.GeneradorC3D;
@@ -23,6 +17,7 @@ import java.util.List;
 public class LlamadaFuncion extends Expresion {
     public String idFuncion;
     public List<Expresion> argumentos;
+    public TipoDato tipoEsperadoLectura;
 
     public LlamadaFuncion(String idFuncion, List<Expresion> argumentos, int linea, int columna) {
         super(linea, columna);
@@ -33,10 +28,61 @@ public class LlamadaFuncion extends Expresion {
     @Override
     public Object generar(TablaSimbolos entorno) {
         GeneradorC3D gen = GeneradorC3D.getInstancia();
+        if (idFuncion.equals("leer") || idFuncion.equals("readln")) {
+            TipoDato tipoLectura = (tipoEsperadoLectura != null && tipoEsperadoLectura != TipoDato.NULO
+                    && tipoEsperadoLectura != TipoDato.ERROR && tipoEsperadoLectura != TipoDato.OBJETO)
+                    ? tipoEsperadoLectura
+                    : TipoDato.ENTERO;
+            String formato = "i";
+            if (tipoLectura == TipoDato.DECIMAL) formato = "f";
+            else if (tipoLectura == TipoDato.CARACTER) formato = "c";
+            else if (tipoLectura == TipoDato.CADENA) formato = "s";
+
+            AccesoTemporal t_val = new AccesoTemporal(gen.generarTemporal());
+            gen.agregarCuarteta(new Read3D(t_val, formato));
+            return new ResultadoC3D(t_val, tipoLectura);
+        }
+
+        if (idFuncion.equals("imprimir")) {
+            for (Expresion arg : argumentos) {
+                ResultadoC3D resArg = (ResultadoC3D) arg.generar(entorno);
+                if (resArg == null || resArg.tipo == TipoDato.ERROR) continue;
+                String formato = "i";
+                if (resArg.tipo == TipoDato.DECIMAL) {
+                    formato = "f";
+                } else if (resArg.tipo == TipoDato.CADENA) {
+                    formato = "s";
+                } else if (resArg.tipo == TipoDato.CARACTER) {
+                    formato = "c";
+                } else if (resArg.tipo == TipoDato.BOOLEANO) {
+                    formato = "i";
+                }
+                gen.agregarCuarteta(new Print3D(formato, resArg.valorC3D));
+            }
+            gen.agregarCuarteta(new Print3D("c", new Literal3D("10")));
+            return new ResultadoC3D(null, TipoDato.VOID);
+        }
 
         Simbolo simFuncion = entorno.buscar(idFuncion);
 
+        // Si estamos dentro de un método en Zetariano y se invoca un método de la misma clase sin 'this.'
         if (simFuncion == null || !"Funcion".equals(simFuncion.categoria)) {
+            Simbolo simThis = entorno.buscar("this");
+            if (simThis != null && simThis.tipo != null) {
+                if ("this".equals(idFuncion)) {
+                    // Llamada encadenada a constructor propio this(...) (soporta sobrecarga)
+                    String nombreClase = simThis.tipo;
+                    if (!semantico.ValidadorAcceso.obtenerCandidatosMetodo(entorno, nombreClase, nombreClase, true).isEmpty()) {
+                        return new LlamadaMetodo(new AccesoVariable("this", linea, columna), nombreClase, argumentos, linea, columna).generar(entorno);
+                    }
+                } else {
+                    // Buscar si existe como método (o sobrecarga) en la clase actual o en sus clases padre
+                    if (!semantico.ValidadorAcceso.obtenerCandidatosMetodo(entorno, simThis.tipo, idFuncion, false).isEmpty()) {
+                        return new LlamadaMetodo(new AccesoVariable("this", linea, columna), idFuncion, argumentos, linea, columna).generar(entorno);
+                    }
+                }
+            }
+
             GestorErrores.getInstancia().agregarError(
                     TipoError.SEMANTICO, "La función '" + idFuncion + "' no existe o no ha sido declarada.", linea, columna
             );
@@ -68,13 +114,21 @@ public class LlamadaFuncion extends Expresion {
 
             TipoDato tipoEsperado = ValidadorTipos.parsearTipo(paramFormal.tipo);
             String tipoObjetoEsperado = paramFormal.tipo;
+            boolean esArrayEsperado = paramFormal.dimensionesArreglo != null && !paramFormal.dimensionesArreglo.isEmpty();
 
-            boolean esAsignacionValida = ValidadorTipos.validarAsignacion(tipoEsperado, resArg.tipo);
+            boolean esAsignacionValida;
+            if (esArrayEsperado) {
+                esAsignacionValida = (resArg.tipo == TipoDato.NULO) || (resArg.esArreglo && ValidadorTipos.validarAsignacion(tipoEsperado, resArg.tipo));
+            } else if (resArg.esArreglo) {
+                esAsignacionValida = false;
+            } else {
+                esAsignacionValida = ValidadorTipos.validarAsignacion(tipoEsperado, resArg.tipo);
+            }
 
             if (!esAsignacionValida) {
                 GestorErrores.getInstancia().agregarError(
                         TipoError.SEMANTICO,
-                        "Incompatibilidad de tipos en argumento " + (i + 1) + " de '" + idFuncion + "': Se esperaba '" + tipoObjetoEsperado + "' pero se envió '" + resArg.tipo + "'.",
+                        "Incompatibilidad de tipos en argumento " + (i + 1) + " de '" + idFuncion + "': Se esperaba '" + tipoObjetoEsperado + (esArrayEsperado ? "[]" : "") + "' pero se envió '" + resArg.tipo + (resArg.esArreglo ? "[]" : "") + "'.",
                         linea, columna
                 );
                 return new ResultadoC3D(null, TipoDato.ERROR);
@@ -90,7 +144,7 @@ public class LlamadaFuncion extends Expresion {
                             esCompatible = true;
                             break;
                         }
-                        Simbolo simClaseActual = entorno.buscar(claseActual);
+                        Simbolo simClaseActual = entorno.buscarClase(claseActual);
                         if (simClaseActual != null && "Clase".equals(simClaseActual.categoria)) {
                             claseActual = simClaseActual.clasePadre;
                         } else {
@@ -134,6 +188,9 @@ public class LlamadaFuncion extends Expresion {
 
             ResultadoC3D resFinal = new ResultadoC3D(t_valorRetorno, tipoRetorno);
             if (tipoRetorno == TipoDato.OBJETO) resFinal.tipoStringOriginal = simFuncion.tipo;
+            if (simFuncion.dimensionesArreglo != null && !simFuncion.dimensionesArreglo.isEmpty()) {
+                resFinal.esArreglo = true;
+            }
             return resFinal;
         }
 

@@ -17,17 +17,20 @@ public class NodoBreak extends Instruccion {
     public Object generar(TablaSimbolos entorno) {
         GeneradorC3D gen = GeneradorC3D.getInstancia();
 
-        if (gen.etiquetasBreak.isEmpty()) {
-            GestorErrores.getInstancia().agregarError(
-                    TipoError.SEMANTICO, "La instrucción 'romper' o 'break' solo puede usarse dentro de un ciclo.", linea, columna
-            );
-            return null;
+        String etiquetaSalida = entorno.obtenerEtiquetaBreak();
+
+        if (etiquetaSalida == null) {
+            if (!gen.etiquetasBreak.isEmpty()) {
+                etiquetaSalida = gen.etiquetasBreak.peek();
+            } else {
+                GestorErrores.getInstancia().agregarError(
+                        TipoError.SEMANTICO, "La instrucción 'romper' o 'break' solo puede usarse dentro de un ciclo o elegir/switch.", linea, columna
+                );
+                return null;
+            }
         }
 
-        // Obtenemos la etiqueta de salida del ciclo más cercano
-        String etiquetaSalida = gen.etiquetasBreak.peek();
         gen.agregarCuarteta(new Goto3D(etiquetaSalida));
-
         return null;
     }
 }

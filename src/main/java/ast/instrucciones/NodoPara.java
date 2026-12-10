@@ -80,6 +80,9 @@ public class NodoPara extends Instruccion {
         TablaSimbolos entornoBloque = new TablaSimbolos(entornoPara, "Para_Bloque");
         entornoBloque.esCiclo = true;
 
+        entornoBloque.etiquetaBreak = L_Falso;
+        entornoBloque.etiquetaContinue = L_Actualizacion;
+
         if (bloque != null) {
             for (Instruccion inst : bloque) {
                 if (inst != null) inst.generar(entornoBloque);

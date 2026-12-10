@@ -39,29 +39,9 @@ public class LlamadaMetodo extends Expresion {
         }
 
         String nombreClase = resBase.tipoStringOriginal;
-        TablaSimbolos entornoClase = GeneradorC3D.getInstancia().obtenerEntornoClase(nombreClase);
-        Simbolo simMetodo = null;
-        if (entornoClase != null) {
-            simMetodo = entornoClase.buscarLocal(idMetodo);
-        }
+        boolean esConstructor = idMetodo.equals(nombreClase);
 
-        if (simMetodo == null || !"Metodo".equals(simMetodo.categoria)) {
-            GestorErrores.getInstancia().agregarError(
-                    TipoError.SEMANTICO, "El método '" + idMetodo + "' no pertenece a la clase '" + nombreClase + "'.", linea, columna
-            );
-            return new ResultadoC3D(null, TipoDato.ERROR);
-        }
-
-        int argsEsperados = simMetodo.parametros.size() - 1;
-        if (argumentos.size() != argsEsperados) {
-            GestorErrores.getInstancia().agregarError(
-                    TipoError.SEMANTICO,
-                    "El método '" + idMetodo + "' espera " + argsEsperados + " argumentos, pero se enviaron " + argumentos.size() + ".",
-                    linea, columna
-            );
-            return new ResultadoC3D(null, TipoDato.ERROR);
-        }
-
+        // Evaluar argumentos primero para resolver la sobrecarga adecuada
         List<ResultadoC3D> resultadosArgs = new ArrayList<>();
         for (int i = 0; i < argumentos.size(); i++) {
             ResultadoC3D resArg = (ResultadoC3D) argumentos.get(i).generar(entorno);
@@ -69,6 +49,30 @@ public class LlamadaMetodo extends Expresion {
                 return new ResultadoC3D(null, TipoDato.ERROR);
             }
             resultadosArgs.add(resArg);
+        }
+
+        List<Simbolo> candidatos = semantico.ValidadorAcceso.obtenerCandidatosMetodo(entorno, nombreClase, idMetodo, esConstructor);
+        if (candidatos.isEmpty()) {
+            GestorErrores.getInstancia().agregarError(
+                    TipoError.SEMANTICO, "El método '" + idMetodo + "' no pertenece a la clase '" + nombreClase + "'.", linea, columna
+            );
+            return new ResultadoC3D(null, TipoDato.ERROR);
+        }
+
+        Simbolo simMetodo = semantico.ValidadorAcceso.resolverSobrecarga(entorno, candidatos, resultadosArgs);
+        if (simMetodo == null) {
+            GestorErrores.getInstancia().agregarError(
+                    TipoError.SEMANTICO,
+                    "Ninguna sobrecarga de '" + idMetodo + "' en la clase '" + nombreClase
+                            + "' coincide con los " + resultadosArgs.size() + " argumentos enviados.",
+                    linea, columna
+            );
+            return new ResultadoC3D(null, TipoDato.ERROR);
+        }
+
+        // Validar encapsulamiento (public, protected, default, private)
+        if (!semantico.ValidadorAcceso.puedeAccederMiembro(entorno, simMetodo, esConstructor ? "constructor" : "método", linea, columna)) {
+            return new ResultadoC3D(null, TipoDato.ERROR);
         }
 
         AccesoTemporal t_nuevoP = new AccesoTemporal(gen.generarTemporal());
@@ -90,20 +94,46 @@ public class LlamadaMetodo extends Expresion {
             gen.agregarCuarteta(new SetStack3D(t_posArg, resultadosArgs.get(i).valorC3D));
         }
 
-        // --- LLAMADA POLIMÓRFICA (Late Binding / V-Table) ---
-        AccesoTemporal t_referenciaThis = (AccesoTemporal) resBase.valorC3D;
+        String firmaResuelta = (simMetodo.firmaMetodo != null) ? simMetodo.firmaMetodo : idMetodo;
 
-        Simbolo simClaseBase = entorno.buscar(nombreClase);
-        AccesoTemporal t_posID = new AccesoTemporal(gen.generarTemporal());
-        gen.agregarCuarteta(new OperacionBinaria3D(t_posID, t_referenciaThis, "+", new Literal3D(String.valueOf(simClaseBase.tamano))));
+        // --- LLAMADA A CONSTRUCTOR (this(...)) O LLAMADA POLIMÓRFICA (Late Binding / V-Table en offset 0) ---
+        if (esConstructor) {
+            gen.agregarCuarteta(new Asignacion3D(new PunteroGlobal3D("P"), t_nuevoP));
+            gen.agregarCuarteta(new Call3D(nombreClase + "_" + firmaResuelta));
+        } else {
+            AccesoTemporal t_idRuntime = new AccesoTemporal(gen.generarTemporal());
+            gen.agregarCuarteta(new GetHeap3D(t_idRuntime, resBase.valorC3D));
 
-        // Leer el ID de la clase desde el Heap
-        AccesoTemporal t_idRuntime = new AccesoTemporal(gen.generarTemporal());
-        gen.agregarCuarteta(new GetHeap3D(t_idRuntime, t_posID));
+            List<String> firmasDespacho = new ArrayList<>();
+            List<String> etiquetasDespacho = new ArrayList<>();
+            List<String> clasesRuntime = new ArrayList<>();
 
-        gen.agregarCuarteta(new Asignacion3D(new PunteroGlobal3D("P"), t_nuevoP));
+            for (ast.instrucciones.DefinicionClase def : gen.obtenerTodasLasDefinicionesClases()) {
+                if (semantico.ValidadorAcceso.esSubclaseDe(entorno, def.nombreClase, nombreClase)) {
+                    Simbolo simCandidata = entorno.buscarClase(def.nombreClase);
+                    if (simCandidata != null && simCandidata.vTableFirmas != null) {
+                        int idx = simCandidata.vTableFirmas.indexOf(firmaResuelta);
+                        if (idx != -1) {
+                            firmasDespacho.add(firmaResuelta);
+                            etiquetasDespacho.add(simCandidata.vTableEtiquetasC3D.get(idx));
+                            clasesRuntime.add(def.nombreClase);
+                        }
+                    }
+                }
+            }
 
-        gen.agregarCuarteta(new Call3DPolimorfica(idMetodo, t_idRuntime, simClaseBase.vTableFirmas, simClaseBase.vTableEtiquetasC3D));
+            if (firmasDespacho.isEmpty()) {
+                Simbolo simClaseBase = entorno.buscarClase(nombreClase);
+                if (simClaseBase != null && simClaseBase.vTableFirmas != null) {
+                    firmasDespacho.addAll(simClaseBase.vTableFirmas);
+                    etiquetasDespacho.addAll(simClaseBase.vTableEtiquetasC3D);
+                }
+            }
+
+            gen.agregarCuarteta(new Asignacion3D(new PunteroGlobal3D("P"), t_nuevoP));
+
+            gen.agregarCuarteta(new Call3DPolimorfica(firmaResuelta, t_idRuntime, firmasDespacho, etiquetasDespacho, clasesRuntime));
+        }
 
         // Restaurar P
         AccesoTemporal t_regresarP = new AccesoTemporal(gen.generarTemporal());
@@ -120,9 +150,22 @@ public class LlamadaMetodo extends Expresion {
 
             ResultadoC3D resFinal = new ResultadoC3D(t_valorRetorno, tipoRetorno);
             if (tipoRetorno == TipoDato.OBJETO) resFinal.tipoStringOriginal = simMetodo.tipo;
+            if (simMetodo.dimensionesArreglo != null && !simMetodo.dimensionesArreglo.isEmpty()) {
+                resFinal.esArreglo = true;
+            }
             return resFinal;
         }
 
         return new ResultadoC3D(null, TipoDato.VOID);
+    }
+
+    private boolean esSubclaseDe(TablaSimbolos entorno, String claseHija, String claseBase) {
+        String actual = claseHija;
+        while (actual != null && !actual.isEmpty()) {
+            if (actual.equals(claseBase)) return true;
+            Simbolo simC = entorno.buscarClase(actual);
+            actual = (simC != null && "Clase".equals(simC.categoria)) ? simC.clasePadre : null;
+        }
+        return false;
     }
 }

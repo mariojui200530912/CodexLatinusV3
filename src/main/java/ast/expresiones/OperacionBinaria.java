@@ -43,6 +43,7 @@ public class OperacionBinaria extends Expresion {
             case "-":
             case "*":
             case "/":
+            case "%":
                 tipoResultante = ValidadorTipos.operarAritmetica(resIzq.tipo, resDer.tipo);
                 break;
             case ">":
@@ -78,12 +79,32 @@ public class OperacionBinaria extends Expresion {
 
         if (esAritmetico(operador)) {
             if (operador.equals("+") && (resIzq.tipo == TipoDato.CADENA || resDer.tipo == TipoDato.CADENA)) {
-                gen.agregarCuarteta(new Concat3D(temporalResultado, resIzq.valorC3D, resDer.valorC3D));
+                gen.agregarCuarteta(new Concat3D(
+                        temporalResultado, resIzq.valorC3D, resDer.valorC3D,
+                        resIzq.tipo.toString(), resDer.tipo.toString()
+                ));
                 return new ResultadoC3D(temporalResultado, TipoDato.CADENA);
             }
 
+            boolean esFlotante = (tipoResultante == TipoDato.DECIMAL) && !"%".equals(operador);
+            Operando3D opIzq = resIzq.valorC3D;
+            Operando3D opDer = resDer.valorC3D;
+
+            if (esFlotante) {
+                if (resIzq.tipo != TipoDato.DECIMAL) {
+                    AccesoTemporal tConv = new AccesoTemporal(gen.generarTemporal());
+                    gen.agregarCuarteta(new Casteo3D(tConv, opIzq, "DECIMAL"));
+                    opIzq = tConv;
+                }
+                if (resDer.tipo != TipoDato.DECIMAL) {
+                    AccesoTemporal tConv = new AccesoTemporal(gen.generarTemporal());
+                    gen.agregarCuarteta(new Casteo3D(tConv, opDer, "DECIMAL"));
+                    opDer = tConv;
+                }
+            }
+
             gen.agregarCuarteta(new OperacionBinaria3D(
-                    temporalResultado, resIzq.valorC3D, operador, resDer.valorC3D
+                    temporalResultado, opIzq, operador, opDer, esFlotante
             ));
             return new ResultadoC3D(temporalResultado, tipoResultante);
         }
@@ -93,7 +114,23 @@ public class OperacionBinaria extends Expresion {
             String etiquetaSalida = gen.generarEtiqueta();
 
             if (esRelacionalOIgualdad(operador)) {
-                gen.agregarCuarteta(new Condicional3D(resIzq.valorC3D, resDer.valorC3D, operador, etiquetaVerdadera));
+                boolean esCompFlotante = (resIzq.tipo == TipoDato.DECIMAL || resDer.tipo == TipoDato.DECIMAL);
+                Operando3D opIzq = resIzq.valorC3D;
+                Operando3D opDer = resDer.valorC3D;
+
+                if (esCompFlotante) {
+                    if (resIzq.tipo != TipoDato.DECIMAL) {
+                        AccesoTemporal tConv = new AccesoTemporal(gen.generarTemporal());
+                        gen.agregarCuarteta(new Casteo3D(tConv, opIzq, "DECIMAL"));
+                        opIzq = tConv;
+                    }
+                    if (resDer.tipo != TipoDato.DECIMAL) {
+                        AccesoTemporal tConv = new AccesoTemporal(gen.generarTemporal());
+                        gen.agregarCuarteta(new Casteo3D(tConv, opDer, "DECIMAL"));
+                        opDer = tConv;
+                    }
+                }
+                gen.agregarCuarteta(new Condicional3D(opIzq, opDer, operador, etiquetaVerdadera, esCompFlotante));
             } else if (operador.equals("&&")) {
                 gen.agregarCuarteta(new OperacionBinaria3D(temporalResultado, resIzq.valorC3D, "*", resDer.valorC3D));
                 gen.agregarCuarteta(new Condicional3D(temporalResultado, new Literal3D("1"), "==", etiquetaVerdadera));
@@ -121,7 +158,7 @@ public class OperacionBinaria extends Expresion {
     }
 
     private boolean esAritmetico(String op) {
-        return op.equals("+") || op.equals("-") || op.equals("*") || op.equals("/");
+        return op.equals("+") || op.equals("-") || op.equals("*") || op.equals("/") || op.equals("%");
     }
 
     private boolean esRelacionalOIgualdad(String op) {

@@ -15,6 +15,9 @@ public class Simbolo {
     public List<Integer> dimensionesArreglo; // Para arreglos multidimensionales
     public List<Simbolo> parametros; // Atributos si es Clase; Argumentos si es Metodo/Funcion
     public String clasePadre; // Para manejar 'extends' en Zetariano
+    public String clasePropietaria; // Clase donde se declaró originalmente el atributo o método
+    public String paquete; // Paquete declarado en Zetariano (ej. "animales")
+    public String firmaMetodo; // Firma única para sobrecarga (ej. "sumar__ENTERO_ENTERO")
 
     public boolean esReferencia; // Para objetos o arreglos pasados por referencia
 
@@ -28,6 +31,9 @@ public class Simbolo {
         this.categoria = categoria;
         this.visibilidad = visibilidad;
         this.clasePadre = clasePadre;
+        this.clasePropietaria = null;
+        this.paquete = "";
+        this.firmaMetodo = id;
         this.direccionMemoria = 0;
         this.tamano = 1;
         this.dimensionesArreglo = new ArrayList<>();

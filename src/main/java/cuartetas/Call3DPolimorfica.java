@@ -8,19 +8,46 @@ public class Call3DPolimorfica extends Cuarteta {
     public Operando3D idClaseRuntime;
     public List<String> vTableFirmas;
     public List<String> vTableEtiquetas;
+    public List<String> clasesRuntime;
 
     private static int contadorLlamadasPolimorficas = 0;
 
     public Call3DPolimorfica(String nombreMetodoGenerico, Operando3D idClaseRuntime, List<String> vTableFirmas, List<String> vTableEtiquetas) {
+        this(nombreMetodoGenerico, idClaseRuntime, vTableFirmas, vTableEtiquetas, null);
+    }
+
+    public Call3DPolimorfica(String nombreMetodoGenerico, Operando3D idClaseRuntime, List<String> vTableFirmas, List<String> vTableEtiquetas, List<String> clasesRuntime) {
         this.nombreMetodoGenerico = nombreMetodoGenerico;
         this.idClaseRuntime = idClaseRuntime;
         this.vTableFirmas = vTableFirmas;
         this.vTableEtiquetas = vTableEtiquetas;
+        this.clasesRuntime = clasesRuntime;
     }
 
     @Override
     public String generarCodigo() {
-        return "CallPolimorfica(" + nombreMetodoGenerico + ", ID_Runtime: " + idClaseRuntime.obtenerValor() + ");\n";
+        StringBuilder sb = new StringBuilder();
+        boolean primero = true;
+        for (int i = 0; i < vTableFirmas.size(); i++) {
+            if (vTableFirmas.get(i).equals(nombreMetodoGenerico)) {
+                String etiquetaMetodo = vTableEtiquetas.get(i);
+                String nombreClase = (clasesRuntime != null && i < clasesRuntime.size())
+                        ? clasesRuntime.get(i)
+                        : etiquetaMetodo.split("_")[0];
+                int hashEsperado = Math.abs(nombreClase.hashCode() % 99999);
+
+                sb.append(primero ? "if (" : " else if (")
+                        .append("(int)").append(idClaseRuntime.obtenerValor())
+                        .append(" == ").append(hashEsperado)
+                        .append(") { ").append(etiquetaMetodo).append("(); }");
+                primero = false;
+            }
+        }
+        if (primero) {
+            return "/* CallPolimorfica sin candidatos: " + nombreMetodoGenerico + " */\n";
+        }
+        sb.append("\n");
+        return sb.toString();
     }
 
     @Override
@@ -32,9 +59,10 @@ public class Call3DPolimorfica extends Cuarteta {
 
         for (int i = 0; i < vTableFirmas.size(); i++) {
             if (vTableFirmas.get(i).equals(nombreMetodoGenerico)) {
-                // Se deduce el hashcode de la clase propietaria de esta etiqueta
                 String etiquetaMetodo = vTableEtiquetas.get(i);
-                String nombreClase = etiquetaMetodo.split("_")[0];
+                String nombreClase = (clasesRuntime != null && i < clasesRuntime.size())
+                        ? clasesRuntime.get(i)
+                        : etiquetaMetodo.split("_")[0];
                 int hashEsperado = Math.abs(nombreClase.hashCode() % 99999);
 
                 text.append("  li t5, ").append(hashEsperado).append("\n");

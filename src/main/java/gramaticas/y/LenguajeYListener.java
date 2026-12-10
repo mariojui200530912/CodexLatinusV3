@@ -98,6 +98,18 @@ public interface LenguajeYListener extends ParseTreeListener {
 	 */
 	void exitTipoDato(LenguajeYParser.TipoDatoContext ctx);
 	/**
+	 * Enter a parse tree produced by the {@code InstEstructura}
+	 * labeled alternative in {@link LenguajeYParser#instruccion}.
+	 * @param ctx the parse tree
+	 */
+	void enterInstEstructura(LenguajeYParser.InstEstructuraContext ctx);
+	/**
+	 * Exit a parse tree produced by the {@code InstEstructura}
+	 * labeled alternative in {@link LenguajeYParser#instruccion}.
+	 * @param ctx the parse tree
+	 */
+	void exitInstEstructura(LenguajeYParser.InstEstructuraContext ctx);
+	/**
 	 * Enter a parse tree produced by the {@code InstDeclaracion}
 	 * labeled alternative in {@link LenguajeYParser#instruccion}.
 	 * @param ctx the parse tree
@@ -205,6 +217,18 @@ public interface LenguajeYListener extends ParseTreeListener {
 	 * @param ctx the parse tree
 	 */
 	void exitInstImprimir(LenguajeYParser.InstImprimirContext ctx);
+	/**
+	 * Enter a parse tree produced by the {@code InstLeer}
+	 * labeled alternative in {@link LenguajeYParser#instruccion}.
+	 * @param ctx the parse tree
+	 */
+	void enterInstLeer(LenguajeYParser.InstLeerContext ctx);
+	/**
+	 * Exit a parse tree produced by the {@code InstLeer}
+	 * labeled alternative in {@link LenguajeYParser#instruccion}.
+	 * @param ctx the parse tree
+	 */
+	void exitInstLeer(LenguajeYParser.InstLeerContext ctx);
 	/**
 	 * Enter a parse tree produced by the {@code InstIf}
 	 * labeled alternative in {@link LenguajeYParser#instruccion}.
@@ -533,6 +557,18 @@ public interface LenguajeYListener extends ParseTreeListener {
 	 * @param ctx the parse tree
 	 */
 	void exitExprFalso(LenguajeYParser.ExprFalsoContext ctx);
+	/**
+	 * Enter a parse tree produced by the {@code ExprUnario}
+	 * labeled alternative in {@link LenguajeYParser#expresion}.
+	 * @param ctx the parse tree
+	 */
+	void enterExprUnario(LenguajeYParser.ExprUnarioContext ctx);
+	/**
+	 * Exit a parse tree produced by the {@code ExprUnario}
+	 * labeled alternative in {@link LenguajeYParser#expresion}.
+	 * @param ctx the parse tree
+	 */
+	void exitExprUnario(LenguajeYParser.ExprUnarioContext ctx);
 	/**
 	 * Enter a parse tree produced by the {@code ExprVerdadero}
 	 * labeled alternative in {@link LenguajeYParser#expresion}.

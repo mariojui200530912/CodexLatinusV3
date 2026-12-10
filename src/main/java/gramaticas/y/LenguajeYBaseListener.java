@@ -125,6 +125,18 @@ public class LenguajeYBaseListener implements LenguajeYListener {
 	 *
 	 * <p>The default implementation does nothing.</p>
 	 */
+	@Override public void enterInstEstructura(LenguajeYParser.InstEstructuraContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void exitInstEstructura(LenguajeYParser.InstEstructuraContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
 	@Override public void enterInstDeclaracion(LenguajeYParser.InstDeclaracionContext ctx) { }
 	/**
 	 * {@inheritDoc}
@@ -228,6 +240,18 @@ public class LenguajeYBaseListener implements LenguajeYListener {
 	 * <p>The default implementation does nothing.</p>
 	 */
 	@Override public void exitInstImprimir(LenguajeYParser.InstImprimirContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void enterInstLeer(LenguajeYParser.InstLeerContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void exitInstLeer(LenguajeYParser.InstLeerContext ctx) { }
 	/**
 	 * {@inheritDoc}
 	 *
@@ -576,6 +600,18 @@ public class LenguajeYBaseListener implements LenguajeYListener {
 	 * <p>The default implementation does nothing.</p>
 	 */
 	@Override public void exitExprFalso(LenguajeYParser.ExprFalsoContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void enterExprUnario(LenguajeYParser.ExprUnarioContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void exitExprUnario(LenguajeYParser.ExprUnarioContext ctx) { }
 	/**
 	 * {@inheritDoc}
 	 *

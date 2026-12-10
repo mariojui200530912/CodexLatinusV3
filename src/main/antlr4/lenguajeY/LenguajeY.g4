@@ -1,5 +1,7 @@
 grammar LenguajeY;
 
+tokens { INDENT, DEDENT }
+
 // ======================================================
 // INYECCION CODIGO JAVA EN EL LEXER PARA INDENTACION
 // ======================================================
@@ -12,6 +14,8 @@ grammar LenguajeY;
 @lexer::members {
     private Stack<Integer> indents = new Stack<>();
     private Queue<Token> pendingTokens = new LinkedList<>();
+    private int opened = 0;
+    private int lastTokenType = 0;
 
     {
         indents.push(0);
@@ -23,40 +27,83 @@ grammar LenguajeY;
         pendingTokens.clear();
         indents.clear();
         indents.push(0);
+        opened = 0;
+        lastTokenType = 0;
     }
 
     @Override
     public Token nextToken() {
         if (!pendingTokens.isEmpty()) {
-            return pendingTokens.poll();
+            Token next = pendingTokens.poll();
+            lastTokenType = next.getType();
+            return next;
         }
 
         Token t = super.nextToken();
 
         if (t.getType() == Token.EOF) {
+            if (lastTokenType != 0 && lastTokenType != NEWLINE && lastTokenType != LenguajeYParser.DEDENT) {
+                pendingTokens.add(crearToken(NEWLINE, "\n"));
+            }
             while (indents.size() > 1) {
                 indents.pop();
-                pendingTokens.add(crearToken(DEDENT, "<DEDENT>"));
+                pendingTokens.add(crearToken(LenguajeYParser.DEDENT, "<DEDENT>"));
             }
             pendingTokens.add(t);
-            return pendingTokens.poll();
+            Token next = pendingTokens.poll();
+            lastTokenType = next.getType();
+            return next;
         }
+
+        lastTokenType = t.getType();
         return t;
     }
 
     private Token crearToken(int tipo, String texto) {
-            return _factory.create(new Pair<>(this, _input), tipo, texto, _channel, _tokenStartCharIndex, _tokenStartCharIndex - 1, _tokenStartLine, _tokenStartCharPositionInLine);
+        return _factory.create(
+            new Pair<>(this, _input),
+            tipo,
+            texto,
+            _channel,
+            _tokenStartCharIndex,
+            _tokenStartCharIndex - 1,
+            _tokenStartLine,
+            _tokenStartCharPositionInLine
+        );
+    }
+
+    private void procesarTextoIndentacion(String texto) {
+        int lastNewline = texto.lastIndexOf('\n');
+        String indentacion = texto.substring(lastNewline + 1);
+
+        int espacios = 0;
+        for (char c : indentacion.toCharArray()) {
+            if (c == '\t') espacios += 4;
+            else if (c == ' ') espacios += 1;
+        }
+
+        procesarIndentacion(espacios);
     }
 
     private void procesarIndentacion(int espacios) {
         int nivelActual = indents.peek();
         if (espacios > nivelActual) {
             indents.push(espacios);
-            pendingTokens.add(crearToken(INDENT, "<INDENT>"));
+            pendingTokens.add(crearToken(LenguajeYParser.INDENT, "<INDENT>"));
         } else if (espacios < nivelActual) {
             while (indents.size() > 1 && espacios < indents.peek()) {
                 indents.pop();
-                pendingTokens.add(crearToken(DEDENT, "<DEDENT>"));
+                pendingTokens.add(crearToken(LenguajeYParser.DEDENT, "<DEDENT>"));
+            }
+            if (indents.peek() != espacios) {
+                getErrorListenerDispatch().syntaxError(
+                    this,
+                    null,
+                    _tokenStartLine,
+                    _tokenStartCharPositionInLine,
+                    "Error de indentación: nivel de dedentación inconsistente (" + espacios + " espacios)",
+                    null
+                );
             }
         }
     }
@@ -66,12 +113,12 @@ grammar LenguajeY;
 // REGLAS SINTACTICAS (PARSER)
 // ======================================================
 
-programa: NEWLINE* seccionEstructuras? NEWLINE* seccionFunciones? NEWLINE* EOF;
+programa: NEWLINE* (seccionEstructuras NEWLINE* seccionFunciones? | seccionFunciones) NEWLINE* EOF;
 
 // --- ESTRUCTURAS ---
 seccionEstructuras: DEF_ESTRUCTURAS NEWLINE (estructuraDef | NEWLINE)*;
 estructuraDef: ESTRUCTURA ID DOSPUNTOS NEWLINE INDENT (atributo | NEWLINE)* DEDENT;
-atributo: tipoDato ID (CORCHETE_A ENTERO CORCHETE_C)* NEWLINE; // Soporte multidimensional
+atributo: tipoDato ID (CORCHETE_A expresion CORCHETE_C)* NEWLINE;
 
 // --- FUNCIONES ---
 seccionFunciones: DEF_FUNCIONES NEWLINE (funcionDef | NEWLINE)*;
@@ -79,13 +126,14 @@ seccionFunciones: DEF_FUNCIONES NEWLINE (funcionDef | NEWLINE)*;
 funcionDef: DEFINIR FUNCION? ID PAREN_A parametros? PAREN_C (FLECHA tipoDato)? DOSPUNTOS NEWLINE INDENT (instruccion | NEWLINE)* DEDENT;
 parametros: parametro (COMA parametro)*;
 
-parametro: (CORCHETE_A CORCHETE_C | LLAVE_A LLAVE_C)? tipoDato ID;
+parametro: ((CORCHETE_A CORCHETE_C)+ | LLAVE_A LLAVE_C)? tipoDato ID;
 
 // --- TIPOS DE DATO ---
 tipoDato: T_ENTERO | T_CADENA | T_FLOTANTE | T_CARACTER | T_BOOL | ID;
 
 // --- INSTRUCCIONES ---
-instruccion: declaracionLocal PUNTOCOMA? NEWLINE                                    # InstDeclaracion
+instruccion: estructuraDef                                                          # InstEstructura
+           | declaracionLocal PUNTOCOMA? NEWLINE                                    # InstDeclaracion
            | acceso IGUAL expresion PUNTOCOMA? NEWLINE                              # InstAsignacion
            | acceso MAS_MAS PUNTOCOMA? NEWLINE                                      # InstInc
            | acceso MENOS_MENOS PUNTOCOMA? NEWLINE                                  # InstDec
@@ -94,6 +142,7 @@ instruccion: declaracionLocal PUNTOCOMA? NEWLINE                                
            | ROMPER PUNTOCOMA? NEWLINE                                              # InstRomper
            | CONTINUAR PUNTOCOMA? NEWLINE                                           # InstContinuar
            | IMPRIMIR_RES PAREN_A argumentos? PAREN_C PUNTOCOMA? NEWLINE            # InstImprimir
+           | LEER_RES PAREN_A PAREN_C PUNTOCOMA? NEWLINE                            # InstLeer
            | ifStmt                                                                 # InstIf
            | switchStmt                                                             # InstSwitch
            | forStmt                                                                # InstFor
@@ -101,30 +150,32 @@ instruccion: declaracionLocal PUNTOCOMA? NEWLINE                                
            | doWhileStmt                                                            # InstDoWhile
            ;
 
-declaracionLocal: tipoDato ID (CORCHETE_A ENTERO CORCHETE_C)* (IGUAL expresion)?;
+declaracionLocal: tipoDato ID (CORCHETE_A expresion CORCHETE_C)* (IGUAL expresion)?;
 
 acceso: ID (PUNTO ID | CORCHETE_A expresion CORCHETE_C)*;
 
 ifStmt: SI PAREN_A expresion PAREN_C ENTONCES NEWLINE INDENT (instruccion | NEWLINE)* DEDENT
-        (SINO PAREN_A expresion PAREN_C ENTONCES NEWLINE INDENT (instruccion | NEWLINE)* DEDENT)*
-        (CONTRARIO NEWLINE INDENT (instruccion | NEWLINE)* DEDENT)?;
+        (NEWLINE* SINO PAREN_A expresion PAREN_C ENTONCES NEWLINE INDENT (instruccion | NEWLINE)* DEDENT)*
+        (NEWLINE* CONTRARIO NEWLINE INDENT (instruccion | NEWLINE)* DEDENT)?;
 
-switchStmt: ELEGIR PAREN_A expresion PAREN_C LLAVE_A NEWLINE? (casoStmt | defaultStmt | NEWLINE)* LLAVE_C NEWLINE?;
-casoStmt: CASO expresion DOSPUNTOS NEWLINE INDENT? (instruccion | NEWLINE)* DEDENT?;
-defaultStmt: SIEMPRE DOSPUNTOS NEWLINE INDENT? (instruccion | NEWLINE)* DEDENT?;
+switchStmt: ELEGIR PAREN_A expresion PAREN_C DOSPUNTOS NEWLINE INDENT (casoStmt | defaultStmt | NEWLINE)* DEDENT;
 
-forStmt: PARA PAREN_A (declaracionLocal | acceso IGUAL expresion) PUNTOCOMA expresion PUNTOCOMA (acceso MAS_MAS | acceso MENOS_MENOS | acceso IGUAL expresion) PAREN_C DOSPUNTOS NEWLINE INDENT (instruccion | NEWLINE)* DEDENT;
+casoStmt: CASO expresion DOSPUNTOS NEWLINE INDENT (instruccion | NEWLINE)* DEDENT;
+defaultStmt: SIEMPRE DOSPUNTOS NEWLINE INDENT (instruccion | NEWLINE)* DEDENT;
+
+forStmt: PARA PAREN_A (declaracionLocal | acceso IGUAL expresion)? PUNTOCOMA expresion? PUNTOCOMA (acceso MAS_MAS | acceso MENOS_MENOS | acceso IGUAL expresion)? PAREN_C DOSPUNTOS NEWLINE INDENT (instruccion | NEWLINE)* DEDENT;
 
 whileStmt: MIENTRAS PAREN_A expresion PAREN_C HACER NEWLINE INDENT (instruccion | NEWLINE)* DEDENT;
 
-doWhileStmt: HACER DOSPUNTOS NEWLINE INDENT (instruccion | NEWLINE)* DEDENT MIENTRAS PAREN_A expresion PAREN_C NEWLINE?;
+doWhileStmt: HACER DOSPUNTOS NEWLINE INDENT (instruccion | NEWLINE)* DEDENT NEWLINE* MIENTRAS PAREN_A expresion PAREN_C NEWLINE;
 
 argumentos: expresion (COMA expresion)*;
 
 // --- EXPRESIONES ---
 expresion: PAREN_A expresion PAREN_C                                 # ExprParentesis
          | NOT expresion                                             # ExprNot
-         | expresion (MULT | DIV) expresion                          # ExprMultDiv
+         | (MENOS | MAS) expresion                                   # ExprUnario
+         | expresion (MULT | DIV | MODULO) expresion                 # ExprMultDiv
          | expresion (MAS | MENOS) expresion                         # ExprSumaResta
          | expresion (MAYOR | MENOR | MAYOR_IG | MENOR_IG) expresion # ExprRelacional
          | expresion (IGUAL_IGUAL | NOT_IGUAL) expresion             # ExprIgualdad
@@ -150,7 +201,7 @@ DEF_ESTRUCTURAS : '%estructuras';
 DEF_FUNCIONES   : '%funciones';
 ESTRUCTURA      : 'estructura';
 DEFINIR         : 'definir';
-FUNCION         : 'funcion'; // CORRECCIÓN: Token faltante
+FUNCION         : 'funcion';
 RETORNAR        : 'retornar';
 ROMPER          : 'romper';
 SI              : 'si';
@@ -179,12 +230,12 @@ DOSPUNTOS : ':';
 FLECHA    : '->';
 IGUAL     : '=';
 COMA      : ',';
-PAREN_A   : '(';
-PAREN_C   : ')';
-CORCHETE_A: '[';
-CORCHETE_C: ']';
-LLAVE_A   : '{';
-LLAVE_C   : '}';
+PAREN_A   : '(' { opened++; };
+PAREN_C   : ')' { if (opened > 0) opened--; };
+CORCHETE_A: '[' { opened++; };
+CORCHETE_C: ']' { if (opened > 0) opened--; };
+LLAVE_A   : '{' { opened++; };
+LLAVE_C   : '}' { if (opened > 0) opened--; };
 PUNTOCOMA : ';';
 PUNTO     : '.';
 
@@ -194,6 +245,7 @@ MAS        : '+';
 MENOS      : '-';
 MULT       : '*';
 DIV        : '/';
+MODULO     : '%';
 MAYOR      : '>';
 MENOR      : '<';
 MAYOR_IG   : '>=';
@@ -207,27 +259,42 @@ NOT        : '!';
 ID               : [a-zA-Z_áéíóúÁÉÍÓÚñÑ][a-zA-Z0-9_áéíóúÁÉÍÓÚñÑ]*;
 ENTERO           : [0-9]+;
 FLOTANTE_LITERAL : [0-9]+ '.' [0-9]+;
-CADENA           : '"' .*? '"';
-CARACTER_LITERAL : '\'' . '\'';
+CADENA           : '"' (~["\\\r\n] | '\\' .)* '"';
+CARACTER_LITERAL : '\'' (~['\\\r\n] | '\\' .) '\'';
 
 COMENTARIO_LINEA : '//' ~[\r\n]* -> skip;
 COMENTARIO_BLOQUE: '/*' .*? '*/' -> skip;
 
-INDENT : '<INDENT>';
-DEDENT : '<DEDENT>';
-
-NEWLINE : ('\r'? '\n')+ [ \t]* {
-    String texto = getText();
-    int lastNewline = texto.lastIndexOf('\n');
-    String indentacion = texto.substring(lastNewline + 1);
-
-    int espacios = 0;
-    for (char c : indentacion.toCharArray()) {
-        if (c == '\t') espacios += 4;
-        else if (c == ' ') espacios += 1;
+NEWLINE : ('\r'? '\n' [ \t]*)+ {
+    if (opened > 0) {
+        skip();
+    } else {
+        int next = _input.LA(1);
+        if (next == EOF) {
+            // Al final del archivo solo cerramos la línea; nextToken() emitirá los DEDENT.
+        } else if (next == '/' && _input.LA(2) == '/') {
+            skip();
+        } else if (next == '/' && _input.LA(2) == '*') {
+            int k = 3;
+            while (_input.LA(k) != EOF && !(_input.LA(k) == '*' && _input.LA(k + 1) == '/')) {
+                k++;
+            }
+            if (_input.LA(k) != EOF) {
+                k += 2;
+                while (_input.LA(k) == ' ' || _input.LA(k) == '\t') {
+                    k++;
+                }
+            }
+            int afterComment = _input.LA(k);
+            if (afterComment == '\r' || afterComment == '\n' || afterComment == EOF) {
+                skip();
+            } else {
+                procesarTextoIndentacion(getText());
+            }
+        } else {
+            procesarTextoIndentacion(getText());
+        }
     }
-
-    procesarIndentacion(espacios);
 };
 
 WS : [ \t]+ -> skip;

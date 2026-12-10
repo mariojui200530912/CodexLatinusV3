@@ -36,6 +36,19 @@ public class AccesoPropiedad extends Expresion {
             return new ResultadoC3D(null, TipoDato.ERROR);
         }
 
+        // Soporte integrado para .length en arreglos y cadenas
+        if ("length".equals(idPropiedad) && (resBase.esArreglo || resBase.tipo == TipoDato.CADENA)) {
+            if (esDestino) {
+                GestorErrores.getInstancia().agregarError(
+                        TipoError.SEMANTICO,
+                        "La propiedad '.length' es de solo lectura y no puede asignarse.",
+                        linea, columna
+                );
+                return new ResultadoC3D(null, TipoDato.ERROR);
+            }
+            return AccesoLongitud.generarDesdeBase(resBase, linea, columna);
+        }
+
         // Validación semántica: Asegurar que el objeto base sea realmente un OBJETO
         if (resBase.tipo != TipoDato.OBJETO || resBase.tipoStringOriginal == null) {
             GestorErrores.getInstancia().agregarError(
@@ -49,8 +62,8 @@ public class AccesoPropiedad extends Expresion {
         String nombreClase = resBase.tipoStringOriginal;
 
         // Buscar la clase en el entorno global para extraer sus atributos
-        Simbolo simClase = entorno.buscar(nombreClase);
-        if (simClase == null || !"Clase".equals(simClase.categoria)) {
+        Simbolo simClase = entorno.buscarClase(nombreClase);
+        if (simClase == null) {
             GestorErrores.getInstancia().agregarError(
                     TipoError.SEMANTICO, "La clase '" + nombreClase + "' no está definida.", linea, columna
             );
@@ -67,11 +80,34 @@ public class AccesoPropiedad extends Expresion {
         }
 
         if (simAtributo == null) {
+            String claseActual = simClase.clasePadre;
+            while (claseActual != null && !claseActual.isEmpty() && simAtributo == null) {
+                Simbolo simPadre = entorno.buscarClase(claseActual);
+                if (simPadre != null) {
+                    for (Simbolo attr : simPadre.parametros) {
+                        if (attr.id.equals(idPropiedad) && "Atributo".equals(attr.categoria)) {
+                            simAtributo = attr;
+                            break;
+                        }
+                    }
+                    claseActual = simPadre.clasePadre;
+                } else {
+                    break;
+                }
+            }
+        }
+
+        if (simAtributo == null) {
             GestorErrores.getInstancia().agregarError(
                     TipoError.SEMANTICO,
                     "La propiedad '" + idPropiedad + "' no pertenece a la clase '" + nombreClase + "'.",
                     linea, columna
             );
+            return new ResultadoC3D(null, TipoDato.ERROR);
+        }
+
+        // Validar encapsulamiento (public, protected, default, private)
+        if (!semantico.ValidadorAcceso.puedeAccederMiembro(entorno, simAtributo, "atributo", linea, columna)) {
             return new ResultadoC3D(null, TipoDato.ERROR);
         }
 
@@ -102,6 +138,10 @@ public class AccesoPropiedad extends Expresion {
         // Si la propiedad a la que accedemos es a su vez otro Objeto, preservamos su clase
         if (tipoAtributo == TipoDato.OBJETO) {
             resFinal.tipoStringOriginal = simAtributo.tipo;
+        }
+
+        if (simAtributo.dimensionesArreglo != null && !simAtributo.dimensionesArreglo.isEmpty()) {
+            resFinal.esArreglo = true;
         }
 
         return resFinal;

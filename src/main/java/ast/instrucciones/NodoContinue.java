@@ -17,17 +17,20 @@ public class NodoContinue extends Instruccion {
     public Object generar(TablaSimbolos entorno) {
         GeneradorC3D gen = GeneradorC3D.getInstancia();
 
-        if (gen.etiquetasContinue.isEmpty()) {
-            GestorErrores.getInstancia().agregarError(
-                    TipoError.SEMANTICO, "La instrucción 'interrumpir' o 'continue' solo puede usarse dentro de un ciclo.", linea, columna
-            );
-            return null;
+        String etiquetaInicio = entorno.obtenerEtiquetaContinue();
+
+        if (etiquetaInicio == null) {
+            if (!gen.etiquetasContinue.isEmpty()) {
+                etiquetaInicio = gen.etiquetasContinue.peek();
+            } else {
+                GestorErrores.getInstancia().agregarError(
+                        TipoError.SEMANTICO, "La instrucción 'continuar', 'perge' o 'continue' solo puede usarse dentro de un ciclo.", linea, columna
+                );
+                return null;
+            }
         }
 
-        // Obtenemos la etiqueta de retorno al inicio del ciclo más cercano
-        String etiquetaInicio = gen.etiquetasContinue.peek();
         gen.agregarCuarteta(new Goto3D(etiquetaInicio));
-
         return null;
     }
 }

@@ -1,6 +1,12 @@
 grammar Zetariano;
 
-programa: definicionClase+ EOF;
+programa: declaracionPaquete? importacion* definicionClase+ EOF;
+
+declaracionPaquete: PACKAGE nombreCalificado PUNTOCOMA;
+
+importacion: IMPORT nombreCalificado (PUNTO MULT)? PUNTOCOMA;
+
+nombreCalificado: ID (PUNTO ID)*;
 
 definicionClase: modificadorAcceso? CLASS ID (EXTENDS ID)? LLAVE_A miembroClase* LLAVE_C;
 
@@ -37,17 +43,17 @@ instruccion: bloque
            | BREAK PUNTOCOMA
            | CONTINUE PUNTOCOMA
            | RETURN expresion? PUNTOCOMA
-           | PRINTLN PAREN_A expresion PAREN_C PUNTOCOMA
+           | PRINTLN PAREN_A expresion? PAREN_C PUNTOCOMA
            | PRINT PAREN_A expresion PAREN_C PUNTOCOMA
            | READLN PAREN_A PAREN_C PUNTOCOMA
            ;
 
 declaracionLocal: tipoEstructura ID (IGUAL expresion)?;
 
-asignacionOMetodo: acceso (IGUAL | MAS_IGUAL | MENOS_IGUAL | MULT_IGUAL) expresion  # InstAsignacion
-                 | acceso MAS_MAS                                                   # InstIncremento
-                 | acceso MENOS_MENOS                                               # InstDecremento
-                 | acceso PAREN_A argumentos? PAREN_C                               # InstLlamada
+asignacionOMetodo: acceso (IGUAL | MAS_IGUAL | MENOS_IGUAL | MULT_IGUAL | DIV_IGUAL | MOD_IGUAL) expresion  # InstAsignacion
+                 | acceso MAS_MAS                                                                           # InstIncremento
+                 | acceso MENOS_MENOS                                                                       # InstDecremento
+                 | acceso PAREN_A argumentos? PAREN_C                                                       # InstLlamada
                  ;
 
 ifStmt: IF PAREN_A expresion PAREN_C instruccion (ELSE instruccion)?;
@@ -58,38 +64,43 @@ whileStmt: WHILE PAREN_A expresion PAREN_C instruccion;
 
 doWhileStmt: DO instruccion WHILE PAREN_A expresion PAREN_C PUNTOCOMA;
 
-switchStmt: SWITCH PAREN_A expresion PAREN_C LLAVE_A caseCode* defaultCode? LLAVE_C;
+switchStmt: SWITCH PAREN_A expresion PAREN_C LLAVE_A (caseCode | defaultCode)* LLAVE_C;
 caseCode: CASE expresion DOS_PUNTOS instruccion*;
 defaultCode: DEFAULT DOS_PUNTOS instruccion*;
 
 argumentos: expresion (COMA expresion)*;
 
-acceso: (THIS PUNTO)? ID (CORCHETE_A expresion CORCHETE_C)* (PUNTO ID (CORCHETE_A expresion CORCHETE_C)*)*;
+// Soporta 'this', 'this.attr', 'this(...)', arreglos y encadenamiento de llamadas a métodos (ej. a.b().c[0].d())
+acceso: (THIS | ID) ((PAREN_A argumentos? PAREN_C)? (PUNTO ID | CORCHETE_A expresion CORCHETE_C))*;
 
-expresion: PAREN_A expresion PAREN_C                                          # ExprAgrupacion
+expresion: PAREN_A expresion PAREN_C                                              # ExprAgrupacion
          | NEW tipoDato (CORCHETE_A expresion CORCHETE_C)+ (CORCHETE_A CORCHETE_C)* # ExprInstanciaArreglo
-         | NEW ID PAREN_A argumentos? PAREN_C                                 # ExprInstanciaObjeto
-         | LLAVE_A (expresion (COMA expresion)*)? LLAVE_C                     # ExprArregloLiteral
-         | READLN PAREN_A PAREN_C                                             # ExprReadln
-         | NOT expresion                                                      # ExprNot
-         | expresion (MULT | DIV | MODULO) expresion                          # ExprMultDivMod
-         | expresion (MAS | MENOS) expresion                                  # ExprSumaResta
-         | expresion (MAYOR | MENOR | MAYOR_IG | MENOR_IG) expresion          # ExprRelacional
-         | expresion (IGUAL_IGUAL | NOT_IGUAL) expresion                      # ExprIgualdad
-         | expresion AND expresion                                            # ExprAnd
-         | expresion OR expresion                                             # ExprOr
-         | <assoc=right> expresion INTERROGACION expresion DOS_PUNTOS expresion # ExprTernario
-         | acceso (PAREN_A argumentos? PAREN_C)?                              # ExprAccesoOlamada
-         | ENTERO_LITERAL                                                     # ExprEntero
-         | DOUBLE_LITERAL                                                     # ExprDouble
-         | CADENA                                                             # ExprCadena
-         | CARACTER_LITERAL                                                   # ExprCaracter
-         | TRUE                                                               # ExprTrue
-         | FALSE                                                              # ExprFalse
-         | NULL_LITERAL                                                       # ExprNull
+         | NEW ID PAREN_A argumentos? PAREN_C                                     # ExprInstanciaObjeto
+         | LLAVE_A (expresion (COMA expresion)*)? LLAVE_C                         # ExprArregloLiteral
+         | READLN PAREN_A PAREN_C                                                 # ExprReadln
+         | NOT expresion                                                          # ExprNot
+         | (MENOS | MAS) expresion                                                # ExprUnario
+         | expresion (MULT | DIV | MODULO) expresion                              # ExprMultDivMod
+         | expresion (MAS | MENOS) expresion                                      # ExprSumaResta
+         | expresion (MAYOR | MENOR | MAYOR_IG | MENOR_IG) expresion              # ExprRelacional
+         | expresion (IGUAL_IGUAL | NOT_IGUAL) expresion                          # ExprIgualdad
+         | expresion AND expresion                                                # ExprAnd
+         | expresion OR expresion                                                 # ExprOr
+         | <assoc=right> expresion INTERROGACION expresion DOS_PUNTOS expresion   # ExprTernario
+         | acceso (PAREN_A argumentos? PAREN_C)?                                  # ExprAccesoOlamada
+         | ENTERO_LITERAL                                                         # ExprEntero
+         | FLOAT_LITERAL                                                          # ExprFloat
+         | DOUBLE_LITERAL                                                         # ExprDouble
+         | CADENA                                                                 # ExprCadena
+         | CARACTER_LITERAL                                                       # ExprCaracter
+         | TRUE                                                                   # ExprTrue
+         | FALSE                                                                  # ExprFalse
+         | NULL_LITERAL                                                           # ExprNull
          ;
 
 // Palabras reservadas
+PACKAGE   : 'package';
+IMPORT    : 'import';
 PUBLIC    : 'public';
 PRIVATE   : 'private';
 PROTECTED : 'protected';
@@ -143,6 +154,8 @@ IGUAL       : '=';
 MAS_IGUAL   : '+=';
 MENOS_IGUAL : '-=';
 MULT_IGUAL  : '*=';
+DIV_IGUAL   : '/=';
+MOD_IGUAL   : '%=';
 MAS_MAS     : '++';
 MENOS_MENOS : '--';
 MAS         : '+';
@@ -160,11 +173,12 @@ AND         : '&&';
 OR          : '||';
 NOT         : '!';
 
-ID               : [a-zA-Z_$] [a-zA-Z0-9_$]*;
+ID               : [a-zA-Z_$áéíóúÁÉÍÓÚñÑ] [a-zA-Z0-9_$áéíóúÁÉÍÓÚñÑ]*;
 ENTERO_LITERAL   : [0-9]+;
+FLOAT_LITERAL    : [0-9]+ '.' [0-9]+ [fF] | [0-9]+ [fF];
 DOUBLE_LITERAL   : [0-9]+ '.' [0-9]+;
-CADENA           : '"' .*? '"';
-CARACTER_LITERAL : '\'' . '\'';
+CADENA           : '"' (~["\\\r\n] | '\\' .)* '"';
+CARACTER_LITERAL : '\'' (~['\\\r\n] | '\\' .) '\'';
 
 WS : [ \t\r\n]+ -> skip;
 COMENTARIO_LINEA : '//' ~[\r\n]* -> skip;

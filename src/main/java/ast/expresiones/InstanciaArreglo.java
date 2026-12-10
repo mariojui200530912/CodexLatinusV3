@@ -18,11 +18,17 @@ import java.util.List;
 
 public class InstanciaArreglo extends Expresion {
     public TipoDato tipo;
+    public String tipoObjeto;
     public List<Expresion> dimensiones;
 
     public InstanciaArreglo(TipoDato tipo, List<Expresion> dimensiones, int linea, int columna) {
+        this(tipo, null, dimensiones, linea, columna);
+    }
+
+    public InstanciaArreglo(TipoDato tipo, String tipoObjeto, List<Expresion> dimensiones, int linea, int columna) {
         super(linea, columna);
         this.tipo = tipo;
+        this.tipoObjeto = tipoObjeto;
         this.dimensiones = dimensiones;
     }
 
@@ -59,6 +65,9 @@ public class InstanciaArreglo extends Expresion {
         gen.agregarCuarteta(new OperacionBinaria3D(new PunteroGlobal3D("H"), new PunteroGlobal3D("H"), "+", t_tamanoTotal));
 
         ResultadoC3D resFinal = new ResultadoC3D(t_refArreglo, tipo);
+        if (tipo == TipoDato.OBJETO) {
+            resFinal.tipoStringOriginal = tipoObjeto;
+        }
         resFinal.esArreglo = true;
         return resFinal;
     }

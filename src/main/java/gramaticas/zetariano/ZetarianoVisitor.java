@@ -17,6 +17,24 @@ public interface ZetarianoVisitor<T> extends ParseTreeVisitor<T> {
 	 */
 	T visitPrograma(ZetarianoParser.ProgramaContext ctx);
 	/**
+	 * Visit a parse tree produced by {@link ZetarianoParser#declaracionPaquete}.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	T visitDeclaracionPaquete(ZetarianoParser.DeclaracionPaqueteContext ctx);
+	/**
+	 * Visit a parse tree produced by {@link ZetarianoParser#importacion}.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	T visitImportacion(ZetarianoParser.ImportacionContext ctx);
+	/**
+	 * Visit a parse tree produced by {@link ZetarianoParser#nombreCalificado}.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	T visitNombreCalificado(ZetarianoParser.NombreCalificadoContext ctx);
+	/**
 	 * Visit a parse tree produced by {@link ZetarianoParser#definicionClase}.
 	 * @param ctx the parse tree
 	 * @return the visitor result
@@ -233,6 +251,13 @@ public interface ZetarianoVisitor<T> extends ParseTreeVisitor<T> {
 	 */
 	T visitExprFalse(ZetarianoParser.ExprFalseContext ctx);
 	/**
+	 * Visit a parse tree produced by the {@code ExprFloat}
+	 * labeled alternative in {@link ZetarianoParser#expresion}.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	T visitExprFloat(ZetarianoParser.ExprFloatContext ctx);
+	/**
 	 * Visit a parse tree produced by the {@code ExprCaracter}
 	 * labeled alternative in {@link ZetarianoParser#expresion}.
 	 * @param ctx the parse tree
@@ -295,6 +320,13 @@ public interface ZetarianoVisitor<T> extends ParseTreeVisitor<T> {
 	 * @return the visitor result
 	 */
 	T visitExprInstanciaArreglo(ZetarianoParser.ExprInstanciaArregloContext ctx);
+	/**
+	 * Visit a parse tree produced by the {@code ExprUnario}
+	 * labeled alternative in {@link ZetarianoParser#expresion}.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	T visitExprUnario(ZetarianoParser.ExprUnarioContext ctx);
 	/**
 	 * Visit a parse tree produced by the {@code ExprTernario}
 	 * labeled alternative in {@link ZetarianoParser#expresion}.

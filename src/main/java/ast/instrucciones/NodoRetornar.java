@@ -74,12 +74,21 @@ public class NodoRetornar extends Instruccion {
         }
 
         // VALIDACION SEMANTICA
-        boolean esValido = ValidadorTipos.validarAsignacion(tipoEsperado, resValor.tipo);
+        boolean esperaArreglo = simRetorno.dimensionesArreglo != null && !simRetorno.dimensionesArreglo.isEmpty();
+        boolean esValido;
+        if (esperaArreglo) {
+            esValido = (resValor.tipo == TipoDato.NULO) || (resValor.esArreglo && ValidadorTipos.validarAsignacion(tipoEsperado, resValor.tipo));
+        } else if (resValor.esArreglo) {
+            esValido = false;
+        } else {
+            esValido = ValidadorTipos.validarAsignacion(tipoEsperado, resValor.tipo);
+        }
 
         if (!esValido) {
             GestorErrores.getInstancia().agregarError(
                     TipoError.SEMANTICO,
-                    "Incompatibilidad de tipos en el retorno: Se esperaba '" + tipoObjetoEsperado + "' pero se retornó '" + resValor.tipo + "'.",
+                    "Incompatibilidad de tipos en el retorno: Se esperaba '" + tipoObjetoEsperado + (esperaArreglo ? "[]" : "")
+                            + "' pero se retornó '" + resValor.tipo + (resValor.esArreglo ? "[]" : "") + "'.",
                     linea, columna
             );
             return null;
@@ -96,7 +105,7 @@ public class NodoRetornar extends Instruccion {
                         esCompatible = true;
                         break;
                     }
-                    Simbolo simClaseActual = entorno.buscar(claseActual);
+                    Simbolo simClaseActual = entorno.buscarClase(claseActual);
                     if (simClaseActual != null && "Clase".equals(simClaseActual.categoria)) {
                         claseActual = simClaseActual.clasePadre;
                     } else {
@@ -116,8 +125,14 @@ public class NodoRetornar extends Instruccion {
         }
 
         // GENERACION C3D
+        cuartetas.Operando3D valorFinal = resValor.valorC3D;
+        if (!esperaArreglo && tipoEsperado == TipoDato.DECIMAL && resValor.tipo != TipoDato.DECIMAL) {
+            cuartetas.AccesoTemporal tConv = new cuartetas.AccesoTemporal(gen.generarTemporal());
+            gen.agregarCuarteta(new cuartetas.Casteo3D(tConv, valorFinal, "DECIMAL"));
+            valorFinal = tConv;
+        }
         // Guardar el valor de retorno en la posición 0 del Stack actual: Stack[(int) P] = valor
-        gen.agregarCuarteta(new SetStack3D(new PunteroGlobal3D("P"), resValor.valorC3D));
+        gen.agregarCuarteta(new SetStack3D(new PunteroGlobal3D("P"), valorFinal));
 
         // Emitir el retorno (el equivalente a 'ret' o 'jr ra' en ensamblador)
         gen.agregarCuarteta(new Return3D());

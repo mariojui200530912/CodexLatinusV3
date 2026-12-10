@@ -13,16 +13,18 @@ public class Print3D extends Cuarteta {
 
     @Override
     public String generarCodigo() {
-        String formatoPrintf = "%d";
-        if (formato.equals("f")) {
-            formatoPrintf = "%f";
-        } else if (formato.equals("c")) {
-            formatoPrintf = "%c";
-        } else if (formato.equals("s")) {
-            formatoPrintf = "%s";
+        String val = valor.obtenerValor();
+        switch (formato) {
+            case "f":
+                return "printf(\"%f\", (float)" + val + ");\n";
+            case "c":
+                return "printf(\"%c\", (char)(int)" + val + ");\n";
+            case "s":
+                return "__print_str((int)" + val + ");\n";
+            case "i":
+            default:
+                return "printf(\"%d\", (int)" + val + ");\n";
         }
-
-        return "printf(\"" + formatoPrintf + "\", " + valor.obtenerValor() + ");\n";
     }
 
     @Override

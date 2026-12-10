@@ -62,6 +62,19 @@ public class TablaSimbolos {
         return tabla.get(id);
     }
 
+    // Busqueda de clase ignorando sombras de constructores/metodos
+    public Simbolo buscarClase(String nombreClase) {
+        TablaSimbolos actual = this;
+        while (actual != null) {
+            Simbolo s = actual.buscarLocal(nombreClase);
+            if (s != null && "Clase".equals(s.categoria)) {
+                return s;
+            }
+            actual = actual.padre;
+        }
+        return null;
+    }
+
     // METODOS RECURSIVOS PARA CONTROL DE FLUJO
     public boolean estoyEnCiclo() {
         if (this.esCiclo) return true;

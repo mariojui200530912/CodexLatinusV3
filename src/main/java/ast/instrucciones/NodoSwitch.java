@@ -30,57 +30,42 @@ public class NodoSwitch extends Instruccion {
     public Object generar(TablaSimbolos entorno) {
         GeneradorC3D gen = GeneradorC3D.getInstancia();
 
-        // Evaluar la expresión principal a comparar
         ResultadoC3D resPrincipal = (ResultadoC3D) expresionPrincipal.generar(entorno);
-        if (resPrincipal == null || resPrincipal.tipo == TipoDato.ERROR) {
-            return null; // Error previo propagado
-        }
+        if (resPrincipal == null || resPrincipal.tipo == TipoDato.ERROR) return null;
 
-        // Preparar etiquetas globales del Switch
         String L_Salida = gen.generarEtiqueta();
         String L_Default = (bloqueDefault != null && !bloqueDefault.isEmpty()) ? gen.generarEtiqueta() : L_Salida;
 
-        // Inyectamos la etiqueta de salida para que los 'break' internos la encuentren
-        gen.etiquetasBreak.push(L_Salida);
-
-        // Pre-generar etiquetas para cada bloque de caso
         if (casos != null) {
-            for (NodoCaso caso : casos) {
-                caso.etiquetaBloque = gen.generarEtiqueta();
-            }
+            for (NodoCaso caso : casos) caso.etiquetaBloque = gen.generarEtiqueta();
         }
 
-        // FASE DE ENRUTAMIENTO (Evaluación de condiciones)
         if (casos != null) {
             for (NodoCaso caso : casos) {
                 ResultadoC3D resCaso = (ResultadoC3D) caso.expresion.generar(entorno);
-
                 if (resCaso != null && resCaso.tipo != TipoDato.ERROR) {
-                    // Validación semántica básica: los tipos deben ser compatibles para igualdad
-                    if (resPrincipal.tipo != resCaso.tipo) {
+                    if (semantico.ValidadorTipos.operarIgualdad(resPrincipal.tipo, resCaso.tipo) == TipoDato.ERROR) {
                         GestorErrores.getInstancia().agregarError(
                                 TipoError.SEMANTICO,
-                                "Incompatibilidad en Switch: No se puede comparar '" + resPrincipal.tipo + "' con '" + resCaso.tipo + "'.",
+                                "Incompatibilidad de tipos en 'caso'/'case': no se puede comparar '" + resPrincipal.tipo + "' con '" + resCaso.tipo + "'.",
                                 caso.linea, caso.columna
                         );
                         continue;
                     }
-
-                    // Cuarteta: if (expresionPrincipal == expresionCaso) goto L_BloqueCaso
                     gen.agregarCuarteta(new Condicional3D(resPrincipal.valorC3D, resCaso.valorC3D, "==", caso.etiquetaBloque));
                 }
             }
         }
 
-        // Si ninguna condición anterior se cumple, saltar al Default (o a la Salida si no hay Default)
         gen.agregarCuarteta(new Goto3D(L_Default));
 
-        // FASE DE EJECUCION
         if (casos != null) {
             for (NodoCaso caso : casos) {
                 gen.agregarCuarteta(new DefinicionEtiqueta3D(caso.etiquetaBloque));
-
                 TablaSimbolos entornoCaso = new TablaSimbolos(entorno, "Switch_Caso");
+
+                // Inyección persistente de salida para NodoBreak (switch no es un ciclo para continue)
+                entornoCaso.etiquetaBreak = L_Salida;
                 if (caso.instrucciones != null) {
                     for (Instruccion inst : caso.instrucciones) {
                         if (inst != null) inst.generar(entornoCaso);
@@ -89,21 +74,16 @@ public class NodoSwitch extends Instruccion {
             }
         }
 
-        // Generar bloque Default
         if (bloqueDefault != null && !bloqueDefault.isEmpty()) {
             gen.agregarCuarteta(new DefinicionEtiqueta3D(L_Default));
             TablaSimbolos entornoDefault = new TablaSimbolos(entorno, "Switch_Default");
+            entornoDefault.etiquetaBreak = L_Salida; // CORRECCIÓN
             for (Instruccion inst : bloqueDefault) {
                 if (inst != null) inst.generar(entornoDefault);
             }
         }
 
-        // Finalizar la estructura
         gen.agregarCuarteta(new DefinicionEtiqueta3D(L_Salida));
-
-        // Retiramos la etiqueta de la pila al abandonar el ámbito del Switch
-        gen.etiquetasBreak.pop();
-
         return null;
     }
 }

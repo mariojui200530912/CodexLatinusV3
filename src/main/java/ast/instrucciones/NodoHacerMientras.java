@@ -31,7 +31,6 @@ public class NodoHacerMientras extends Instruccion {
 
         String L_Inicio = gen.generarEtiqueta();
         String L_Condicion = gen.generarEtiqueta();
-        String L_Verdadero = gen.generarEtiqueta();
         String L_Falso = gen.generarEtiqueta();
 
         // Etiqueta de inicio del ciclo
@@ -39,6 +38,9 @@ public class NodoHacerMientras extends Instruccion {
 
         TablaSimbolos entornoCiclo = new TablaSimbolos(entorno, "Ciclo_Hacer_Mientras");
         entornoCiclo.esCiclo = true;
+
+        entornoCiclo.etiquetaBreak = L_Falso;
+        entornoCiclo.etiquetaContinue = L_Condicion;
 
         gen.etiquetasBreak.push(L_Falso);
         gen.etiquetasContinue.push(L_Condicion);
@@ -57,8 +59,14 @@ public class NodoHacerMientras extends Instruccion {
         gen.agregarCuarteta(new DefinicionEtiqueta3D(L_Condicion));
 
         ResultadoC3D resCondicion = (ResultadoC3D) condicion.generar(entornoCiclo);
-        if (resCondicion != null && resCondicion.tipo != TipoDato.BOOLEANO && resCondicion.tipo != TipoDato.ERROR) {
-            GestorErrores.getInstancia().agregarError(TipoError.SEMANTICO, "La condición del ciclo hacer-mientras debe ser booleana", linea, columna);
+        if (resCondicion == null || resCondicion.tipo == TipoDato.ERROR) {
+            gen.agregarCuarteta(new DefinicionEtiqueta3D(L_Falso));
+            return null;
+        }
+        if (resCondicion.tipo != TipoDato.BOOLEANO) {
+            GestorErrores.getInstancia().agregarError(TipoError.SEMANTICO, "La condición del ciclo hacer-mientras debe ser booleana.", linea, columna);
+            gen.agregarCuarteta(new DefinicionEtiqueta3D(L_Falso));
+            return null;
         }
 
         // Salto condicional de regreso al inicio

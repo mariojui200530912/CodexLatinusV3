@@ -87,6 +87,19 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
         return funciones;
     }
 
+    private void agregarInstruccion(List<Instruccion> lista, Object resultado) {
+        if (resultado == null) return;
+        if (resultado instanceof List<?>) {
+            for (Object obj : (List<?>) resultado) {
+                if (obj instanceof Instruccion) {
+                    lista.add((Instruccion) obj);
+                }
+            }
+        } else if (resultado instanceof Instruccion) {
+            lista.add((Instruccion) resultado);
+        }
+    }
+
     @Override
     public Object visitFuncionDef(LenguajeYParser.FuncionDefContext ctx) {
         int linea = ctx.getStart().getLine();
@@ -105,8 +118,7 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
 
         List<Instruccion> bloque = new ArrayList<>();
         for (LenguajeYParser.InstruccionContext instCtx : ctx.instruccion()) {
-            Instruccion inst = (Instruccion) visit(instCtx);
-            if (inst != null) bloque.add(inst);
+            agregarInstruccion(bloque, visit(instCtx));
         }
 
         return new DefinicionFuncion(idFuncion, tipoRetorno, tipoObjeto, parametros, bloque, linea, col);
@@ -122,16 +134,25 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
     }
 
     @Override
-    public Object visitParametro(LenguajeYParser.ParametroContext paramCtx) {
-        String tipoStr = paramCtx.tipoDato().getText();
+    public Object visitParametro(LenguajeYParser.ParametroContext ctx) {
+        String tipoStr = ctx.tipoDato().getText();
         TipoDato tipo = ValidadorTipos.parsearTipo(tipoStr);
         String tipoObj = (tipo == TipoDato.OBJETO) ? tipoStr : null;
-        String id = paramCtx.ID().getText();
+        String id = ctx.ID().getText();
 
-        return new DefinicionFuncion.ParametroFormal(tipo, tipoObj, id);
+        DefinicionFuncion.ParametroFormal param = new DefinicionFuncion.ParametroFormal(tipo, tipoObj, id);
+
+        param.esArreglo = ctx.CORCHETE_A() != null && !ctx.CORCHETE_A().isEmpty();
+
+        return param;
     }
 
     // --- INSTRUCCIONES BÁSICAS ---
+
+    @Override
+    public Object visitInstEstructura(LenguajeYParser.InstEstructuraContext ctx) {
+        return visit(ctx.estructuraDef());
+    }
 
     @Override
     public Object visitInstDeclaracion(LenguajeYParser.InstDeclaracionContext ctx) {
@@ -148,13 +169,26 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
         String tipoObj = (tipo == TipoDato.OBJETO) ? tipoStr : null;
 
         String id = ctx.ID().getText();
+        int numDims = (ctx.CORCHETE_A() != null) ? ctx.CORCHETE_A().size() : 0;
 
         Expresion valor = null;
-        if (ctx.IGUAL() != null) {
-            valor = (Expresion) visit(ctx.expresion());
+        if (ctx.IGUAL() != null && ctx.expresion().size() > numDims) {
+            valor = (Expresion) visit(ctx.expresion(numDims));
         }
 
-        return new Declaracion(id, tipo, tipoObj, valor, linea, col);
+        Declaracion decl = new Declaracion(id, tipo, tipoObj, valor, linea, col);
+        if (numDims > 0) {
+            decl.esArreglo = true;
+            if (valor == null) {
+                List<Expresion> dims = new ArrayList<>();
+                for (int i = 0; i < numDims; i++) {
+                    dims.add((Expresion) visit(ctx.expresion(i)));
+                }
+                decl.valor = new InstanciaArreglo(tipo, tipoObj, dims, linea, col);
+            }
+        }
+
+        return decl;
     }
 
     @Override
@@ -210,12 +244,25 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
         List<Expresion> args = new ArrayList<>();
         if (ctx.argumentos() != null) args = (List<Expresion>) visit(ctx.argumentos());
 
+        if (args.isEmpty()) {
+            return new Imprimir(null, true, linea, col);
+        }
+
         List<Instruccion> impresiones = new ArrayList<>();
-        for (Expresion arg : args) {
-            impresiones.add(new Imprimir(arg, true, linea, col)); // Por defecto println
+        for (int i = 0; i < args.size(); i++) {
+            boolean salto = (i == args.size() - 1);
+            impresiones.add(new Imprimir(args.get(i), salto, linea, col));
         }
 
         return impresiones.size() == 1 ? impresiones.get(0) : impresiones;
+    }
+
+    @Override
+    public Object visitInstLeer(LenguajeYParser.InstLeerContext ctx) {
+        int linea = ctx.getStart().getLine();
+        int col = ctx.getStart().getCharPositionInLine();
+        LlamadaFuncion leer = new LlamadaFuncion("leer", new ArrayList<>(), linea, col);
+        return new NodoLlamada(leer, linea, col);
     }
 
     // --- CONTROL DE FLUJO ---
@@ -262,8 +309,7 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
                 bloqueActual.clear();
                 estado = 2;
             } else if (hijo instanceof LenguajeYParser.InstruccionContext) {
-                Instruccion inst = (Instruccion) visit(hijo);
-                if (inst != null) bloqueActual.add(inst);
+                agregarInstruccion(bloqueActual, visit(hijo));
             }
         }
 
@@ -308,8 +354,7 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
         Expresion valorCaso = (Expresion) visit(ctx.expresion());
         List<Instruccion> instrucciones = new ArrayList<>();
         for (LenguajeYParser.InstruccionContext instCtx : ctx.instruccion()) {
-            Instruccion inst = (Instruccion) visit(instCtx);
-            if (inst != null) instrucciones.add(inst);
+            agregarInstruccion(instrucciones, visit(instCtx));
         }
         return new NodoCaso(valorCaso, instrucciones, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
@@ -318,8 +363,7 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
     public Object visitDefaultStmt(LenguajeYParser.DefaultStmtContext ctx) {
         List<Instruccion> instrucciones = new ArrayList<>();
         for (LenguajeYParser.InstruccionContext instCtx : ctx.instruccion()) {
-            Instruccion inst = (Instruccion) visit(instCtx);
-            if (inst != null) instrucciones.add(inst);
+            agregarInstruccion(instrucciones, visit(instCtx));
         }
         return instrucciones;
     }
@@ -329,33 +373,72 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
         int linea = ctx.getStart().getLine();
         int col = ctx.getStart().getCharPositionInLine();
 
-        Instruccion inicializacion;
+        int primerPuntoComa = -1;
+        int segundoPuntoComa = -1;
+        int parenC = -1;
+        for (int i = 0; i < ctx.getChildCount(); i++) {
+            String texto = ctx.getChild(i).getText();
+            if (texto.equals(";")) {
+                if (primerPuntoComa == -1) primerPuntoComa = i;
+                else if (segundoPuntoComa == -1) segundoPuntoComa = i;
+            } else if (texto.equals(")") && segundoPuntoComa != -1 && parenC == -1) {
+                parenC = i;
+            }
+        }
+
+        Instruccion inicializacion = null;
         if (ctx.declaracionLocal() != null) {
             inicializacion = (Instruccion) visit(ctx.declaracionLocal());
         } else {
-            Expresion destino = (Expresion) visit(ctx.acceso(0));
-            Expresion valor = (Expresion) visit(ctx.expresion(0));
-            inicializacion = new Asignacion(destino, valor, linea, col);
+            Expresion destInit = null;
+            Expresion valInit = null;
+            for (int i = 0; i < primerPuntoComa; i++) {
+                ParseTree hijo = ctx.getChild(i);
+                if (hijo instanceof LenguajeYParser.AccesoContext) {
+                    destInit = (Expresion) visit(hijo);
+                } else if (hijo instanceof LenguajeYParser.ExpresionContext) {
+                    valInit = (Expresion) visit(hijo);
+                }
+            }
+            if (destInit != null && valInit != null) {
+                inicializacion = new Asignacion(destInit, valInit, linea, col);
+            }
         }
 
-        Expresion condicion = (Expresion) visit(ctx.expresion(ctx.declaracionLocal() != null ? 0 : 1));
+        Expresion condicion = null;
+        for (int i = primerPuntoComa + 1; i < segundoPuntoComa; i++) {
+            ParseTree hijo = ctx.getChild(i);
+            if (hijo instanceof LenguajeYParser.ExpresionContext) {
+                condicion = (Expresion) visit(hijo);
+                break;
+            }
+        }
 
-        Instruccion actualizacion;
-        Expresion destActualizacion = (Expresion) visit(ctx.acceso(ctx.acceso().size() - 1));
-
-        if (ctx.MAS_MAS() != null) {
-            actualizacion = new NodoIncrementoDecremento(destActualizacion, "++", linea, col);
-        } else if (ctx.MENOS_MENOS() != null) {
-            actualizacion = new NodoIncrementoDecremento(destActualizacion, "--", linea, col);
-        } else {
-            Expresion valorAct = (Expresion) visit(ctx.expresion(ctx.expresion().size() - 1));
-            actualizacion = new Asignacion(destActualizacion, valorAct, linea, col);
+        Instruccion actualizacion = null;
+        Expresion destAct = null;
+        Expresion valAct = null;
+        String opAct = null;
+        for (int i = segundoPuntoComa + 1; i < parenC; i++) {
+            ParseTree hijo = ctx.getChild(i);
+            if (hijo instanceof LenguajeYParser.AccesoContext) {
+                destAct = (Expresion) visit(hijo);
+            } else if (hijo instanceof LenguajeYParser.ExpresionContext) {
+                valAct = (Expresion) visit(hijo);
+            } else if (hijo.getText().equals("++") || hijo.getText().equals("--")) {
+                opAct = hijo.getText();
+            }
+        }
+        if (destAct != null) {
+            if (opAct != null) {
+                actualizacion = new NodoIncrementoDecremento(destAct, opAct, linea, col);
+            } else if (valAct != null) {
+                actualizacion = new Asignacion(destAct, valAct, linea, col);
+            }
         }
 
         List<Instruccion> bloque = new ArrayList<>();
         for (LenguajeYParser.InstruccionContext instCtx : ctx.instruccion()) {
-            Instruccion inst = (Instruccion) visit(instCtx);
-            if (inst != null) bloque.add(inst);
+            agregarInstruccion(bloque, visit(instCtx));
         }
 
         return new NodoPara(inicializacion, condicion, actualizacion, bloque, linea, col);
@@ -366,8 +449,7 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
         Expresion condicion = (Expresion) visit(ctx.expresion());
         List<Instruccion> bloque = new ArrayList<>();
         for (LenguajeYParser.InstruccionContext instCtx : ctx.instruccion()) {
-            Instruccion inst = (Instruccion) visit(instCtx);
-            if (inst != null) bloque.add(inst);
+            agregarInstruccion(bloque, visit(instCtx));
         }
         return new NodoMientras(condicion, bloque, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
@@ -377,8 +459,7 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
         Expresion condicion = (Expresion) visit(ctx.expresion());
         List<Instruccion> bloque = new ArrayList<>();
         for (LenguajeYParser.InstruccionContext instCtx : ctx.instruccion()) {
-            Instruccion inst = (Instruccion) visit(instCtx);
-            if (inst != null) bloque.add(inst);
+            agregarInstruccion(bloque, visit(instCtx));
         }
         return new NodoHacerMientras(bloque, condicion, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
@@ -471,6 +552,13 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
     }
 
     @Override
+    public Object visitExprUnario(LenguajeYParser.ExprUnarioContext ctx) {
+        Expresion expr = (Expresion) visit(ctx.expresion());
+        String op = ctx.getChild(0).getText();
+        return new OperacionUnaria(expr, op, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
+    }
+
+    @Override
     public Object visitExprParentesis(LenguajeYParser.ExprParentesisContext ctx) {
         return visit(ctx.expresion());
     }
@@ -497,7 +585,7 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
     public Object visitExprInstanciaEstructura(LenguajeYParser.ExprInstanciaEstructuraContext ctx) {
         List<Expresion> elementos = new ArrayList<>();
         if (ctx.argumentos() != null) elementos = (List<Expresion>) visit(ctx.argumentos());
-        return new ArregloLiteral(elementos, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
+        return new InstanciaEstructura(elementos, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
 
     // --- PRIMITIVOS ---
@@ -515,15 +603,38 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
     @Override
     public Object visitExprCadena(LenguajeYParser.ExprCadenaContext ctx) {
         String stringCrudo = ctx.getText();
-        String valor = stringCrudo.substring(1, stringCrudo.length() - 1);
+        String valor = procesarEscapes(stringCrudo.substring(1, stringCrudo.length() - 1));
         return new Primitivo(valor, TipoDato.CADENA, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
 
     @Override
     public Object visitExprCaracter(LenguajeYParser.ExprCaracterContext ctx) {
         String crudo = ctx.getText();
-        String valor = crudo.substring(1, crudo.length() - 1);
+        String valor = procesarEscapes(crudo.substring(1, crudo.length() - 1));
         return new Primitivo(valor, TipoDato.CARACTER, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
+    }
+
+    private String procesarEscapes(String texto) {
+        StringBuilder sb = new StringBuilder(texto.length());
+        for (int i = 0; i < texto.length(); i++) {
+            char c = texto.charAt(i);
+            if (c == '\\' && i + 1 < texto.length()) {
+                char sig = texto.charAt(++i);
+                switch (sig) {
+                    case 'n': sb.append('\n'); break;
+                    case 't': sb.append('\t'); break;
+                    case 'r': sb.append('\r'); break;
+                    case '"': sb.append('"'); break;
+                    case '\'': sb.append('\''); break;
+                    case '\\': sb.append('\\'); break;
+                    case '0': sb.append('\0'); break;
+                    default: sb.append(sig); break;
+                }
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     @Override

@@ -29,6 +29,42 @@ public class ZetarianoBaseListener implements ZetarianoListener {
 	 *
 	 * <p>The default implementation does nothing.</p>
 	 */
+	@Override public void enterDeclaracionPaquete(ZetarianoParser.DeclaracionPaqueteContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void exitDeclaracionPaquete(ZetarianoParser.DeclaracionPaqueteContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void enterImportacion(ZetarianoParser.ImportacionContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void exitImportacion(ZetarianoParser.ImportacionContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void enterNombreCalificado(ZetarianoParser.NombreCalificadoContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void exitNombreCalificado(ZetarianoParser.NombreCalificadoContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
 	@Override public void enterDefinicionClase(ZetarianoParser.DefinicionClaseContext ctx) { }
 	/**
 	 * {@inheritDoc}
@@ -437,6 +473,18 @@ public class ZetarianoBaseListener implements ZetarianoListener {
 	 *
 	 * <p>The default implementation does nothing.</p>
 	 */
+	@Override public void enterExprFloat(ZetarianoParser.ExprFloatContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void exitExprFloat(ZetarianoParser.ExprFloatContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
 	@Override public void enterExprCaracter(ZetarianoParser.ExprCaracterContext ctx) { }
 	/**
 	 * {@inheritDoc}
@@ -540,6 +588,18 @@ public class ZetarianoBaseListener implements ZetarianoListener {
 	 * <p>The default implementation does nothing.</p>
 	 */
 	@Override public void exitExprInstanciaArreglo(ZetarianoParser.ExprInstanciaArregloContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void enterExprUnario(ZetarianoParser.ExprUnarioContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void exitExprUnario(ZetarianoParser.ExprUnarioContext ctx) { }
 	/**
 	 * {@inheritDoc}
 	 *

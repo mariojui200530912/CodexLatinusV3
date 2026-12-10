@@ -11,6 +11,7 @@ import semantico.TipoDato;
 import semantico.ValidadorTipos;
 
 import org.antlr.v4.runtime.tree.ParseTree;
+import org.antlr.v4.runtime.tree.TerminalNode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -115,6 +116,17 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
     }
 
     @Override
+    public Object visitDeclBooleanoCorto(PigLatinParser.DeclBooleanoCortoContext ctx) {
+        int linea = ctx.getStart().getLine();
+        int col = ctx.getStart().getCharPositionInLine();
+
+        String id = ctx.ID().getText();
+        boolean valorBool = ctx.VERUM() != null;
+        Expresion valor = new Primitivo(valorBool, TipoDato.BOOLEANO, linea, col);
+        return new Declaracion(id, TipoDato.BOOLEANO, null, valor, linea, col);
+    }
+
+    @Override
     public Object visitDeclArreglo(PigLatinParser.DeclArregloContext ctx) {
         int linea = ctx.getStart().getLine();
         int col = ctx.getStart().getCharPositionInLine();
@@ -128,11 +140,13 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
         if (ctx.LLAVE_A() != null) {
             List<Expresion> elementos = new ArrayList<>();
             if (ctx.argumentos() != null) elementos = (List<Expresion>) visit(ctx.argumentos());
-            ArregloLiteral arreglo = new ArregloLiteral(elementos, linea, col);
-            valor = arreglo;
+            valor = new ArregloLiteral(elementos, linea, col);
         } else {
-            Expresion tamano = (Expresion) visit(ctx.expresion());
-            valor = new InstanciaArreglo(tipo, Arrays.asList(tamano), linea, col); // Soporte a lista de dimensiones
+            List<Expresion> dimensiones = new ArrayList<>();
+            for (PigLatinParser.ExpresionContext dimCtx : ctx.expresion()) {
+                dimensiones.add((Expresion) visit(dimCtx));
+            }
+            valor = new InstanciaArreglo(tipo, tipoObj, dimensiones, linea, col);
         }
 
         Declaracion decl = new Declaracion(id, tipo, tipoObj, valor, linea, col);
@@ -175,20 +189,27 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
 
     @Override
     public Object visitInstLlamada(PigLatinParser.InstLlamadaContext ctx) {
+        int linea = ctx.getStart().getLine();
+        int col = ctx.getStart().getCharPositionInLine();
+
         Expresion base = (Expresion) visit(ctx.acceso());
         List<Expresion> args = new ArrayList<>();
         if (ctx.argumentos() != null) args = (List<Expresion>) visit(ctx.argumentos());
-        Expresion llamada = null;
+
+        Expresion llamada = construirLlamada(base, args, linea, col);
+        if (llamada != null) {
+            return new NodoLlamada(llamada, linea, col);
+        }
+        return null;
+    }
+
+    private Expresion construirLlamada(Expresion base, List<Expresion> args, int linea, int col) {
         if (base instanceof AccesoPropiedad) {
             AccesoPropiedad prop = (AccesoPropiedad) base;
-            llamada = new LlamadaMetodo(prop.objetoBase, prop.idPropiedad, args, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
+            return new LlamadaMetodo(prop.objetoBase, prop.idPropiedad, args, linea, col);
         } else if (base instanceof AccesoVariable) {
             AccesoVariable var = (AccesoVariable) base;
-            llamada = new LlamadaFuncion(var.id, args, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
-        }
-
-        if (llamada != null) {
-            return new NodoLlamada(llamada, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
+            return new LlamadaFuncion(var.id, args, linea, col);
         }
         return null;
     }
@@ -203,7 +224,7 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
             Expresion destino = (Expresion) visit(ctx.acceso());
             return new Asignacion(destino, leer, linea, col);
         }
-        return leer;
+        return new NodoLlamada(leer, linea, col);
     }
 
     @Override
@@ -225,25 +246,40 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
         int col = ctx.getStart().getCharPositionInLine();
 
         Expresion condPrincipal = (Expresion) visit(ctx.expresion(0));
-        List<Instruccion> bloquePrincipal = aplanarBloque(ctx.instruccion(0));
+        List<Instruccion> bloquePrincipal = new ArrayList<>();
 
         class AliterData {
             Expresion cond;
-            List<Instruccion> bloque;
+            List<Instruccion> bloque = new ArrayList<>();
         }
 
         List<AliterData> aliters = new ArrayList<>();
+        AliterData aliterActual = null;
+        boolean enPrincipal = false;
+        boolean enAliter = false;
         int exprIndex = 1;
-        int instIndex = 1;
 
         for (int i = 0; i < ctx.getChildCount(); i++) {
-            if (ctx.getChild(i).getText().equals("aliter")) {
-                AliterData ad = new AliterData();
-                if (ctx.getChild(i+1).getText().equals("(")) {
-                    ad.cond = (Expresion) visit(ctx.expresion(exprIndex++));
+            org.antlr.v4.runtime.tree.ParseTree child = ctx.getChild(i);
+            String texto = child.getText();
+            if (texto.equals("si")) {
+                enPrincipal = true;
+                enAliter = false;
+            } else if (texto.equals("aliter")) {
+                enPrincipal = false;
+                enAliter = true;
+                aliterActual = new AliterData();
+                aliters.add(aliterActual);
+                if (i + 1 < ctx.getChildCount() && ctx.getChild(i + 1).getText().equals("(")) {
+                    aliterActual.cond = (Expresion) visit(ctx.expresion(exprIndex++));
                 }
-                ad.bloque = aplanarBloque(ctx.instruccion(instIndex++));
-                aliters.add(ad);
+            } else if (child instanceof PigLatinParser.InstruccionContext) {
+                List<Instruccion> instr = aplanarBloque((PigLatinParser.InstruccionContext) child);
+                if (enPrincipal) {
+                    bloquePrincipal.addAll(instr);
+                } else if (enAliter && aliterActual != null) {
+                    aliterActual.bloque.addAll(instr);
+                }
             }
         }
 
@@ -287,9 +323,14 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
         if (ctx.ESTO() != null) {
             String id = ctx.ID().getText();
             TipoDato tipo = TipoDato.NULO;
-            if (ctx.tipoDato() != null) tipo = ValidadorTipos.parsearTipo(ctx.tipoDato().getText());
+            String tipoObj = null;
+            if (ctx.tipoDato() != null) {
+                String tipoStr = ctx.tipoDato().getText();
+                tipo = ValidadorTipos.parsearTipo(tipoStr);
+                tipoObj = (tipo == TipoDato.OBJETO) ? tipoStr : null;
+            }
             Expresion val = (Expresion) visit(ctx.expresion(0));
-            inicializacion = new Declaracion(id, tipo, null, val, linea, col);
+            inicializacion = new Declaracion(id, tipo, tipoObj, val, linea, col);
         } else {
             Expresion destino = (Expresion) visit(ctx.acceso(0));
             Expresion val = (Expresion) visit(ctx.expresion(0));
@@ -350,17 +391,40 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
         int linea = ctx.getStart().getLine();
         int col = ctx.getStart().getCharPositionInLine();
 
-        Expresion actual = new AccesoVariable(ctx.ID(0).getText(), linea, col);
-        int idIndex = 1;
-        int exprIndex = 0;
+        Expresion actual = null;
+        int i = 0;
+        int totalHijos = ctx.getChildCount();
 
-        for (int i = 1; i < ctx.getChildCount(); i++) {
-            String texto = ctx.getChild(i).getText();
-            if (texto.equals(".")) {
-                String prop = ctx.ID(idIndex++).getText();
-                actual = new AccesoPropiedad(actual, prop, linea, col);
-            } else if (texto.equals("[")) {
-                Expresion indice = (Expresion) visit(ctx.expresion(exprIndex++));
+        while (i < totalHijos) {
+            ParseTree hijo = ctx.getChild(i);
+
+            if (hijo instanceof TerminalNode) {
+                int tipoToken = ((TerminalNode) hijo).getSymbol().getType();
+
+                if (tipoToken == PigLatinParser.ID) {
+                    String texto = hijo.getText();
+                    if (actual == null) {
+                        actual = new AccesoVariable(texto, linea, col);
+                    } else {
+                        actual = new AccesoPropiedad(actual, texto, linea, col);
+                    }
+                } else if (tipoToken == PigLatinParser.PAREN_A) {
+                    List<Expresion> args = new ArrayList<>();
+                    if (i + 1 < totalHijos && ctx.getChild(i + 1) instanceof PigLatinParser.ArgumentosContext) {
+                        args = (List<Expresion>) visit(ctx.getChild(i + 1));
+                        i++;
+                    }
+                    if (i + 1 < totalHijos && ctx.getChild(i + 1) instanceof TerminalNode
+                            && ((TerminalNode) ctx.getChild(i + 1)).getSymbol().getType() == PigLatinParser.PAREN_C) {
+                        i++;
+                    }
+                    Expresion llamada = construirLlamada(actual, args, linea, col);
+                    if (llamada != null) {
+                        actual = llamada;
+                    }
+                }
+            } else if (hijo instanceof PigLatinParser.ExpresionContext) {
+                Expresion indice = (Expresion) visit(hijo);
 
                 if (actual instanceof AccesoArreglo) {
                     // Agrupar índices contiguos en el mismo nodo
@@ -372,6 +436,7 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
                     actual = new AccesoArreglo(actual, listaIndices, linea, col);
                 }
             }
+            i++;
         }
         return actual;
     }
@@ -428,6 +493,13 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
     }
 
     @Override
+    public Object visitExprUnario(PigLatinParser.ExprUnarioContext ctx) {
+        Expresion expr = (Expresion) visit(ctx.expresion());
+        String op = ctx.getChild(0).getText();
+        return new OperacionUnaria(expr, op, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
+    }
+
+    @Override
     public Object visitExprAgrupacion(PigLatinParser.ExprAgrupacionContext ctx) {
         return visit(ctx.expresion());
     }
@@ -439,25 +511,22 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
 
     @Override
     public Object visitExprLlamadaMetodo(PigLatinParser.ExprLlamadaMetodoContext ctx) {
+        int linea = ctx.getStart().getLine();
+        int col = ctx.getStart().getCharPositionInLine();
+
         Expresion base = (Expresion) visit(ctx.acceso());
         List<Expresion> args = new ArrayList<>();
         if (ctx.argumentos() != null) args = (List<Expresion>) visit(ctx.argumentos());
 
-        if (base instanceof AccesoPropiedad) {
-            AccesoPropiedad prop = (AccesoPropiedad) base;
-            return new LlamadaMetodo(prop.objetoBase, prop.idPropiedad, args, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
-        } else if (base instanceof AccesoVariable) {
-            AccesoVariable var = (AccesoVariable) base;
-            return new LlamadaFuncion(var.id, args, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
-        }
-        return base;
+        Expresion llamada = construirLlamada(base, args, linea, col);
+        return (llamada != null) ? llamada : base;
     }
 
     @Override
     public Object visitExprInstanciaStruct(PigLatinParser.ExprInstanciaStructContext ctx) {
         List<Expresion> elementos = new ArrayList<>();
         if (ctx.argumentos() != null) elementos = (List<Expresion>) visit(ctx.argumentos());
-        return new ArregloLiteral(elementos, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
+        return new InstanciaEstructura(elementos, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
 
     @Override
@@ -481,15 +550,38 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
     @Override
     public Object visitExprCadena(PigLatinParser.ExprCadenaContext ctx) {
         String stringCrudo = ctx.getText();
-        String valor = stringCrudo.substring(1, stringCrudo.length() - 1);
+        String valor = procesarEscapes(stringCrudo.substring(1, stringCrudo.length() - 1));
         return new Primitivo(valor, TipoDato.CADENA, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
 
     @Override
     public Object visitExprCaracter(PigLatinParser.ExprCaracterContext ctx) {
         String stringCrudo = ctx.getText();
-        String valor = stringCrudo.substring(1, stringCrudo.length() - 1);
+        String valor = procesarEscapes(stringCrudo.substring(1, stringCrudo.length() - 1));
         return new Primitivo(valor, TipoDato.CARACTER, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
+    }
+
+    private String procesarEscapes(String texto) {
+        StringBuilder sb = new StringBuilder(texto.length());
+        for (int i = 0; i < texto.length(); i++) {
+            char c = texto.charAt(i);
+            if (c == '\\' && i + 1 < texto.length()) {
+                char sig = texto.charAt(++i);
+                switch (sig) {
+                    case 'n': sb.append('\n'); break;
+                    case 't': sb.append('\t'); break;
+                    case 'r': sb.append('\r'); break;
+                    case '"': sb.append('"'); break;
+                    case '\'': sb.append('\''); break;
+                    case '\\': sb.append('\\'); break;
+                    case '0': sb.append('\0'); break;
+                    default: sb.append(sig); break;
+                }
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     @Override

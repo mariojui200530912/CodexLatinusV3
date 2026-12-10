@@ -37,32 +37,19 @@ public class ArregloLiteral extends Expresion {
             return new ResultadoC3D(null, TipoDato.ERROR);
         }
 
-        // Guardar el puntero base del Heap (H)
-        AccesoTemporal t_refArreglo = new AccesoTemporal(gen.generarTemporal());
-        gen.agregarCuarteta(new Asignacion3D(t_refArreglo, new PunteroGlobal3D("H")));
-
-        // Descriptor 1: Número de dimensiones (1 para este bloque literal directo)
-        gen.agregarCuarteta(new SetHeap3D(new PunteroGlobal3D("H"), new Literal3D("1")));
-        gen.agregarCuarteta(new OperacionBinaria3D(
-                new PunteroGlobal3D("H"), new PunteroGlobal3D("H"), "+", new Literal3D("1")
-        ));
-
-        // Descriptor 2: Tamaño de esta dimensión
-        gen.agregarCuarteta(new SetHeap3D(new PunteroGlobal3D("H"), new Literal3D(String.valueOf(elementos.size()))));
-        gen.agregarCuarteta(new OperacionBinaria3D(
-                new PunteroGlobal3D("H"), new PunteroGlobal3D("H"), "+", new Literal3D("1")
-        ));
-
-        TipoDato tipoArreglo = null;
+        // Evaluar primero todos los elementos para evitar que cadenas/objetos/arreglos
+        // internos muevan H y corrompan el bloque contiguo de este arreglo
+        TipoDato tipoArreglo = TipoDato.OBJETO;
         String tipoObjeto = null;
+        List<ResultadoC3D> resElementos = new ArrayList<>();
 
-        // Evaluar y guardar cada elemento secuencialmente
         for (int i = 0; i < elementos.size(); i++) {
             ResultadoC3D resElemento = (ResultadoC3D) elementos.get(i).generar(entorno);
 
-            if (resElemento == null || resElemento.tipo == TipoDato.ERROR) continue;
+            if (resElemento == null || resElemento.tipo == TipoDato.ERROR) {
+                return new ResultadoC3D(null, TipoDato.ERROR);
+            }
 
-            // Inferencia estricta: todos los elementos deben coincidir con el tipo del primero
             if (i == 0) {
                 tipoArreglo = resElemento.tipo;
                 tipoObjeto = resElemento.tipoStringOriginal;
@@ -75,8 +62,27 @@ public class ArregloLiteral extends Expresion {
                     );
                 }
             }
+            resElementos.add(resElemento);
+        }
 
-            // Heap[H] = valor; H = H + 1;
+        // Ahora sí reservar bloque contiguo en el Heap (H)
+        AccesoTemporal t_refArreglo = new AccesoTemporal(gen.generarTemporal());
+        gen.agregarCuarteta(new Asignacion3D(t_refArreglo, new PunteroGlobal3D("H")));
+
+        // Descriptor 1: Número de dimensiones (1 para este bloque literal directo)
+        gen.agregarCuarteta(new SetHeap3D(new PunteroGlobal3D("H"), new Literal3D("1")));
+        gen.agregarCuarteta(new OperacionBinaria3D(
+                new PunteroGlobal3D("H"), new PunteroGlobal3D("H"), "+", new Literal3D("1")
+        ));
+
+        // Descriptor 2: Tamaño de esta dimensión
+        gen.agregarCuarteta(new SetHeap3D(new PunteroGlobal3D("H"), new Literal3D(String.valueOf(resElementos.size()))));
+        gen.agregarCuarteta(new OperacionBinaria3D(
+                new PunteroGlobal3D("H"), new PunteroGlobal3D("H"), "+", new Literal3D("1")
+        ));
+
+        // Guardar cada elemento ya evaluado de forma contigua
+        for (ResultadoC3D resElemento : resElementos) {
             gen.agregarCuarteta(new SetHeap3D(new PunteroGlobal3D("H"), resElemento.valorC3D));
             gen.agregarCuarteta(new OperacionBinaria3D(
                     new PunteroGlobal3D("H"), new PunteroGlobal3D("H"), "+", new Literal3D("1")
