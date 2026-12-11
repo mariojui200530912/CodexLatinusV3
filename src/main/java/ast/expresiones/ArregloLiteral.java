@@ -89,6 +89,9 @@ public class ArregloLiteral extends Expresion {
             ));
         }
 
+        String nombreElem = (tipoArreglo == TipoDato.OBJETO && tipoObjeto != null) ? tipoObjeto : tipoArreglo.toString();
+        semantico.TablaTipos.getInstancia().registrarTipoArreglo(nombreElem, 1);
+
         ResultadoC3D resultado = new ResultadoC3D(t_refArreglo, tipoArreglo);
         resultado.tipoStringOriginal = tipoObjeto;
         resultado.esArreglo = true;

@@ -2,6 +2,7 @@ package ast.piglatin;
 
 import ast.Expresion;
 import ast.Instruccion;
+import ast.VisitorUtils;
 import ast.expresiones.*;
 import ast.instrucciones.*;
 import ast.instrucciones.NodoIncrementoDecremento;
@@ -158,12 +159,7 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
     public Object visitSeccionPrincipal(PigLatinParser.SeccionPrincipalContext ctx) {
         List<Instruccion> bloque = new ArrayList<>();
         for (PigLatinParser.InstruccionContext instCtx : ctx.instruccion()) {
-            Object res = visit(instCtx);
-            if (res instanceof List) {
-                bloque.addAll((List<Instruccion>) res);
-            } else if (res instanceof Instruccion) {
-                bloque.add((Instruccion) res);
-            }
+            VisitorUtils.agregarInstruccion(bloque, visit(instCtx));
         }
         return bloque;
     }
@@ -196,20 +192,9 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
         List<Expresion> args = new ArrayList<>();
         if (ctx.argumentos() != null) args = (List<Expresion>) visit(ctx.argumentos());
 
-        Expresion llamada = construirLlamada(base, args, linea, col);
+        Expresion llamada = VisitorUtils.construirLlamada(base, args, linea, col);
         if (llamada != null) {
             return new NodoLlamada(llamada, linea, col);
-        }
-        return null;
-    }
-
-    private Expresion construirLlamada(Expresion base, List<Expresion> args, int linea, int col) {
-        if (base instanceof AccesoPropiedad) {
-            AccesoPropiedad prop = (AccesoPropiedad) base;
-            return new LlamadaMetodo(prop.objetoBase, prop.idPropiedad, args, linea, col);
-        } else if (base instanceof AccesoVariable) {
-            AccesoVariable var = (AccesoVariable) base;
-            return new LlamadaFuncion(var.id, args, linea, col);
         }
         return null;
     }
@@ -367,12 +352,7 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
 
     private List<Instruccion> aplanarBloque(PigLatinParser.InstruccionContext instCtx) {
         List<Instruccion> bloque = new ArrayList<>();
-        Object res = visit(instCtx);
-        if (res instanceof List) {
-            bloque.addAll((List<Instruccion>) res);
-        } else if (res instanceof Instruccion) {
-            bloque.add((Instruccion) res);
-        }
+        VisitorUtils.agregarInstruccion(bloque, visit(instCtx));
         return bloque;
     }
 
@@ -418,23 +398,13 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
                             && ((TerminalNode) ctx.getChild(i + 1)).getSymbol().getType() == PigLatinParser.PAREN_C) {
                         i++;
                     }
-                    Expresion llamada = construirLlamada(actual, args, linea, col);
+                    Expresion llamada = VisitorUtils.construirLlamada(actual, args, linea, col);
                     if (llamada != null) {
                         actual = llamada;
                     }
                 }
             } else if (hijo instanceof PigLatinParser.ExpresionContext) {
-                Expresion indice = (Expresion) visit(hijo);
-
-                if (actual instanceof AccesoArreglo) {
-                    // Agrupar índices contiguos en el mismo nodo
-                    ((AccesoArreglo) actual).indices.add(indice);
-                } else {
-                    // Primer índice: crear el nodo
-                    List<Expresion> listaIndices = new ArrayList<>();
-                    listaIndices.add(indice);
-                    actual = new AccesoArreglo(actual, listaIndices, linea, col);
-                }
+                actual = VisitorUtils.agregarIndiceArreglo(actual, (Expresion) visit(hijo), linea, col);
             }
             i++;
         }
@@ -518,7 +488,7 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
         List<Expresion> args = new ArrayList<>();
         if (ctx.argumentos() != null) args = (List<Expresion>) visit(ctx.argumentos());
 
-        Expresion llamada = construirLlamada(base, args, linea, col);
+        Expresion llamada = VisitorUtils.construirLlamada(base, args, linea, col);
         return (llamada != null) ? llamada : base;
     }
 
@@ -550,38 +520,15 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
     @Override
     public Object visitExprCadena(PigLatinParser.ExprCadenaContext ctx) {
         String stringCrudo = ctx.getText();
-        String valor = procesarEscapes(stringCrudo.substring(1, stringCrudo.length() - 1));
+        String valor = VisitorUtils.procesarEscapes(stringCrudo.substring(1, stringCrudo.length() - 1));
         return new Primitivo(valor, TipoDato.CADENA, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
 
     @Override
     public Object visitExprCaracter(PigLatinParser.ExprCaracterContext ctx) {
         String stringCrudo = ctx.getText();
-        String valor = procesarEscapes(stringCrudo.substring(1, stringCrudo.length() - 1));
+        String valor = VisitorUtils.procesarEscapes(stringCrudo.substring(1, stringCrudo.length() - 1));
         return new Primitivo(valor, TipoDato.CARACTER, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
-    }
-
-    private String procesarEscapes(String texto) {
-        StringBuilder sb = new StringBuilder(texto.length());
-        for (int i = 0; i < texto.length(); i++) {
-            char c = texto.charAt(i);
-            if (c == '\\' && i + 1 < texto.length()) {
-                char sig = texto.charAt(++i);
-                switch (sig) {
-                    case 'n': sb.append('\n'); break;
-                    case 't': sb.append('\t'); break;
-                    case 'r': sb.append('\r'); break;
-                    case '"': sb.append('"'); break;
-                    case '\'': sb.append('\''); break;
-                    case '\\': sb.append('\\'); break;
-                    case '0': sb.append('\0'); break;
-                    default: sb.append(sig); break;
-                }
-            } else {
-                sb.append(c);
-            }
-        }
-        return sb.toString();
     }
 
     @Override

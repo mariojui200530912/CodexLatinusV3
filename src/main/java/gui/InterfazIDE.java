@@ -4,6 +4,7 @@ import ast.Instruccion;
 import generador.EjecutorCodigo;
 import generador.FormateadorCuartetas;
 import generador.GeneradorC3D;
+import generador.TraductorC;
 import generador.TraductorRiscV;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -51,6 +52,9 @@ public class InterfazIDE extends Application {
     private TextArea consola;
     private PanelTextoBuscable panelConsolaBuscable;
     private TextField campoStdin;
+    private Button btnEnviarStdin;
+    private int limiteSalidaConsola = 0;
+    private boolean ejecutandoInteractivo = false;
 
     private final ObservableList<String[]> datosCuartetas = FXCollections.observableArrayList();
     private FilteredList<String[]> cuartetasFiltradas;
@@ -308,22 +312,35 @@ public class InterfazIDE extends Application {
         TabPane tabs = new TabPane();
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
-        // 1. Consola buscable + barra de stdin
+        // 1. Consola interactiva en vivo + barra de entrada
         consola = new TextArea();
         consola.setEditable(false);
         consola.getStyleClass().add("console-area");
+        configurarConsolaInteractiva();
         panelConsolaBuscable = new PanelTextoBuscable(consola, "Buscar en la consola...", true);
 
-        Label lblStdin = new Label("Entrada (stdin):");
+        Label lblStdin = new Label(">");
+        lblStdin.setStyle("-fx-text-fill: #4ade80; -fx-font-family: 'Consolas'; -fx-font-weight: bold; -fx-font-size: 14px;");
+
         campoStdin = new TextField();
-        campoStdin.setPromptText("Valores para leer()/readln()/<<; (usa \\n para múltiples líneas)");
+        campoStdin.setPromptText("Inicia 'Ejecutar C' o 'Ejecutar RISC-V' para interactuar en vivo...");
+        campoStdin.setDisable(true);
+        campoStdin.setOnAction(e -> enviarDesdeCampoInteractivo());
         HBox.setHgrow(campoStdin, Priority.ALWAYS);
+
+        btnEnviarStdin = new Button("Enviar ↵");
+        btnEnviarStdin.getStyleClass().addAll("btn-compact", "btn-compile");
+        btnEnviarStdin.setDisable(true);
+        btnEnviarStdin.setOnAction(e -> enviarDesdeCampoInteractivo());
 
         Button btnLimpiar = new Button("Limpiar");
         btnLimpiar.getStyleClass().add("btn-compact");
-        btnLimpiar.setOnAction(e -> consola.clear());
+        btnLimpiar.setOnAction(e -> {
+            consola.clear();
+            limiteSalidaConsola = 0;
+        });
 
-        HBox barraStdin = new HBox(8, lblStdin, campoStdin, btnLimpiar);
+        HBox barraStdin = new HBox(8, lblStdin, campoStdin, btnEnviarStdin, btnLimpiar);
         barraStdin.setAlignment(Pos.CENTER_LEFT);
         barraStdin.setPadding(new Insets(5, 10, 5, 10));
         barraStdin.getStyleClass().add("search-bar");
@@ -521,6 +538,7 @@ public class InterfazIDE extends Application {
 
         GeneradorC3D.getInstancia().limpiar();
         errores.GestorErrores.getInstancia().limpiarErrores();
+        semantico.TablaTipos.getInstancia().reiniciar();
         this.entornoGlobalActual = null;
 
         List<Instruccion> astGlobal = semantico.ResolutorModulos.resolverProyecto(
@@ -579,12 +597,14 @@ public class InterfazIDE extends Application {
     }
 
     private void generarArchivosSalida(File directorioRaiz) {
-        List<cuartetas.Cuarteta> cuartetas = GeneradorC3D.getInstancia().getCuartetas();
+        GeneradorC3D gen = GeneradorC3D.getInstancia();
+        List<cuartetas.Cuarteta> cuartetas = gen.getCuartetas();
         List<String[]> filasCuartetas = FormateadorCuartetas.aTabla(cuartetas);
         String textoCuartetas = FormateadorCuartetas.obtenerTextoCuartetas(cuartetas);
-        String codigoC3D = GeneradorC3D.getInstancia().obtenerCodigoString();
-        TraductorRiscV traductor = new TraductorRiscV(GeneradorC3D.getInstancia().getContadorTemporales());
-        String codigoRiscV = traductor.traducir(cuartetas);
+        TraductorC traductorC = new TraductorC(gen.getContadorTemporales());
+        String codigoC3D = traductorC.traducir(gen.getCodigoFunciones(), gen.getCodigoMain());
+        TraductorRiscV traductorRiscV = new TraductorRiscV(gen.getContadorTemporales());
+        String codigoRiscV = traductorRiscV.traducir(cuartetas);
 
         datosCuartetas.setAll(filasCuartetas);
         tabCuartetas.setText("Cuartetas (" + filasCuartetas.size() + ")");
@@ -619,24 +639,77 @@ public class InterfazIDE extends Application {
     }
 
     // =========================================================================
-    // EJECUCIÓN DE CÓDIGO C Y RISC-V
+    // CONSOLA INTERACTIVA Y EJECUCIÓN EN VIVO (C y RISC-V)
     // =========================================================================
+
+    private void configurarConsolaInteractiva() {
+        consola.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+            if (!ejecutandoInteractivo) return;
+
+            KeyCode code = e.getCode();
+            if (e.isControlDown() || e.isAltDown() || e.isMetaDown()) {
+                return; // Permitir copiar (Ctrl+C), seleccionar todo (Ctrl+A), etc.
+            }
+
+            if (code == KeyCode.ENTER) {
+                e.consume();
+                int inicio = Math.min(limiteSalidaConsola, consola.getLength());
+                String linea = consola.getText().substring(inicio);
+                consola.appendText("\n");
+                limiteSalidaConsola = consola.getLength();
+                consola.positionCaret(limiteSalidaConsola);
+                ejecutor.enviarEntrada(linea);
+            } else if (code == KeyCode.BACK_SPACE) {
+                int selStart = consola.getSelection().getStart();
+                int caret = consola.getCaretPosition();
+                if (selStart < limiteSalidaConsola || (consola.getSelection().getLength() == 0 && caret <= limiteSalidaConsola)) {
+                    e.consume();
+                }
+            } else if (code == KeyCode.DELETE) {
+                if (consola.getSelection().getStart() < limiteSalidaConsola) {
+                    e.consume();
+                }
+            }
+        });
+
+        consola.addEventFilter(javafx.scene.input.KeyEvent.KEY_TYPED, e -> {
+            if (!ejecutandoInteractivo) return;
+            String ch = e.getCharacter();
+            if (ch == null || ch.isEmpty() || ch.charAt(0) < 32) return;
+            if (consola.getCaretPosition() < limiteSalidaConsola || consola.getSelection().getStart() < limiteSalidaConsola) {
+                consola.positionCaret(consola.getLength());
+            }
+        });
+    }
+
+    private void agregarSalidaConsola(String texto) {
+        if (texto == null || texto.isEmpty()) return;
+        consola.appendText(texto);
+        limiteSalidaConsola = consola.getLength();
+        consola.positionCaret(limiteSalidaConsola);
+    }
+
+    private void enviarDesdeCampoInteractivo() {
+        if (!ejecutandoInteractivo) return;
+        String linea = campoStdin.getText();
+        campoStdin.clear();
+        agregarSalidaConsola(linea + "\n");
+        ejecutor.enviarEntrada(linea);
+    }
 
     private void ejecutarCodigoC() {
         File archivoC = resolverArchivoObjetivo(".c", ultimoArchivoC);
         if (archivoC == null || !archivoC.isFile()) {
-            consola.appendText("⚠ No hay archivo C disponible. Compila primero un archivo .pig o abre un archivo .c.\n");
+            agregarSalidaConsola("⚠ No hay archivo C disponible. Compila primero un archivo .pig o abre un archivo .c.\n");
             return;
         }
         panelSalidas.getSelectionModel().select(tabConsola);
-        consola.appendText("\n");
-        lblEstadoGlobal.setText("Ejecutando código C (" + archivoC.getName() + ")...");
+        agregarSalidaConsola("\n");
+        lblEstadoGlobal.setText("Ejecutando código C en vivo (" + archivoC.getName() + ")...");
         setEstadoEjecutando(true);
-        String stdin = procesarStdinUsuario();
-        ejecutor.compilarYEjecutarC(
+        ejecutor.compilarYEjecutarCInteractivo(
                 archivoC,
-                stdin,
-                linea -> Platform.runLater(() -> consola.appendText(linea + "\n")),
+                chunk -> Platform.runLater(() -> agregarSalidaConsola(chunk)),
                 () -> Platform.runLater(() -> {
                     setEstadoEjecutando(false);
                     lblEstadoGlobal.setText("Ejecución C finalizada.");
@@ -647,19 +720,17 @@ public class InterfazIDE extends Application {
     private void ejecutarCodigoRiscV() {
         File archivoS = resolverArchivoObjetivo(".s", ultimoArchivoRiscV);
         if (archivoS == null || !archivoS.isFile()) {
-            consola.appendText("⚠ No hay archivo RISC-V (.s) disponible. Compila primero un archivo .pig o abre un archivo .s.\n");
+            agregarSalidaConsola("⚠ No hay archivo RISC-V (.s) disponible. Compila primero un archivo .pig o abre un archivo .s.\n");
             return;
         }
         panelSalidas.getSelectionModel().select(tabConsola);
-        consola.appendText("\n");
-        lblEstadoGlobal.setText("Ejecutando RISC-V en RARS (" + archivoS.getName() + ")...");
+        agregarSalidaConsola("\n");
+        lblEstadoGlobal.setText("Ejecutando RISC-V en vivo (" + archivoS.getName() + ")...");
         setEstadoEjecutando(true);
-        String stdin = procesarStdinUsuario();
-        ejecutor.ejecutarRiscV(
+        ejecutor.ejecutarRiscVInteractivo(
                 archivoS,
                 ultimoDirectorioRaiz,
-                stdin,
-                linea -> Platform.runLater(() -> consola.appendText(linea + "\n")),
+                chunk -> Platform.runLater(() -> agregarSalidaConsola(chunk)),
                 () -> Platform.runLater(() -> {
                     setEstadoEjecutando(false);
                     lblEstadoGlobal.setText("Ejecución RISC-V finalizada.");
@@ -673,13 +744,13 @@ public class InterfazIDE extends Application {
         ejecutor.abrirEnRarsGui(
                 archivoS,
                 ultimoDirectorioRaiz,
-                linea -> Platform.runLater(() -> consola.appendText(linea + "\n"))
+                chunk -> Platform.runLater(() -> agregarSalidaConsola(chunk))
         );
     }
 
     private void detenerEjecucion() {
         ejecutor.detenerProcesoActual();
-        consola.appendText("\n⏹ Ejecución detenida por el usuario.\n");
+        agregarSalidaConsola("\n⏹ Ejecución detenida por el usuario.\n");
         lblEstadoGlobal.setText("Ejecución detenida.");
         setEstadoEjecutando(false);
     }
@@ -696,21 +767,25 @@ public class InterfazIDE extends Application {
         return ultimoGenerado;
     }
 
-    private String procesarStdinUsuario() {
-        String raw = campoStdin.getText();
-        if (raw == null || raw.isEmpty()) return "";
-        return raw.replace("\\n", "\n");
-    }
-
     private void setEstadoEjecutando(boolean ejecutando) {
+        this.ejecutandoInteractivo = ejecutando;
+        consola.setEditable(ejecutando);
+        campoStdin.setDisable(!ejecutando);
+        btnEnviarStdin.setDisable(!ejecutando);
         btnDetener.setDisable(!ejecutando);
         itemDetener.setDisable(!ejecutando);
+
         if (ejecutando) {
+            limiteSalidaConsola = consola.getLength();
+            campoStdin.setPromptText("Escribe entrada y presiona Enter (o escribe directo en la consola)...");
             btnEjecutarC.setDisable(true);
             btnEjecutarRiscV.setDisable(true);
             itemEjecutarC.setDisable(true);
             itemEjecutarRiscV.setDisable(true);
+            campoStdin.requestFocus();
         } else {
+            campoStdin.clear();
+            campoStdin.setPromptText("Inicia 'Ejecutar C' o 'Ejecutar RISC-V' para interactuar en vivo...");
             actualizarEstadoBotones(gestorPestanas.getSelectionModel().getSelectedItem());
         }
     }
@@ -803,24 +878,15 @@ public class InterfazIDE extends Application {
         Stage stageTipos = new Stage();
         stageTipos.setTitle("Tabla de Tipos y Compatibilidad");
 
-        // --- TAB 1: TIPOS REGISTRADOS (PRIMITIVOS + CLASES/ESTRUCTURAS DEL PROGRAMA) ---
-        ObservableList<String[]> datosTipos = FXCollections.observableArrayList();
-        datosTipos.add(new String[]{"ENTERO", "Primitivo", "entero / int / numerus", "-", "-", "public", "1 word (4 B)", String.valueOf(semantico.ValidadorTipos.obtenerPeso(semantico.TipoDato.ENTERO)), "Entero 32-bit con signo"});
-        datosTipos.add(new String[]{"DECIMAL", "Primitivo", "flotante / double, float / decimalis", "-", "-", "public", "1 word (4 B)", String.valueOf(semantico.ValidadorTipos.obtenerPeso(semantico.TipoDato.DECIMAL)), "Flotante IEEE-754"});
-        datosTipos.add(new String[]{"BOOLEANO", "Primitivo", "bool / boolean / bool", "-", "-", "public", "1 word (4 B)", String.valueOf(semantico.ValidadorTipos.obtenerPeso(semantico.TipoDato.BOOLEANO)), "1 (true) / 0 (false)"});
-        datosTipos.add(new String[]{"CARACTER", "Primitivo", "caracter / char / littera", "-", "-", "public", "1 word (4 B)", String.valueOf(semantico.ValidadorTipos.obtenerPeso(semantico.TipoDato.CARACTER)), "Código ASCII"});
-        datosTipos.add(new String[]{"CADENA", "Primitivo (Heap)", "cadena / String / textum", "-", "-", "public", "1 word ref (4 B)", String.valueOf(semantico.ValidadorTipos.obtenerPeso(semantico.TipoDato.CADENA)), "Puntero Heap terminado en -1"});
-        datosTipos.add(new String[]{"VOID", "Especial", "(sin ->) / void / -", "-", "-", "public", "0 words (0 B)", "-", "Sin valor de retorno"});
-        datosTipos.add(new String[]{"NULO", "Especial", "- / null / null", "-", "-", "public", "1 word (-1)", "-", "Referencia nula para objetos/arreglos"});
-
-        if (entornoGlobalActual != null) {
-            recolectarTiposUsuarioRecursivo(entornoGlobalActual, datosTipos);
-        }
+        // --- TAB 1: TIPOS REGISTRADOS (desde semantico.TablaTipos) ---
+        ObservableList<String[]> datosTipos = FXCollections.observableArrayList(
+                semantico.TablaTipos.getInstancia().aFilasTabla()
+        );
 
         FilteredList<String[]> tiposFiltrados = new FilteredList<>(datosTipos, f -> true);
         TableView<String[]> tablaTipos = crearTablaColumnas(
-                new String[]{"Tipo", "Categoría", "Equivalencias (.y / .z / .pig)", "Padre (extends)", "Paquete", "Visibilidad", "Tamaño", "Peso", "Detalles / Miembros"},
-                new int[]{120, 115, 220, 110, 95, 85, 115, 55, 240}
+                new String[]{"Tipo", "Categoría", "Equivalencias (.y / .z / .pig)", "Padre / Base", "Paquete", "Visibilidad", "Tamaño", "Peso", "Detalles / Miembros"},
+                new int[]{125, 115, 220, 110, 95, 85, 115, 55, 240}
         );
         tablaTipos.setItems(tiposFiltrados);
 
@@ -904,40 +970,6 @@ public class InterfazIDE extends Application {
             tabla.getItems().add(fila);
         }
         return tabla;
-    }
-
-    private void recolectarTiposUsuarioRecursivo(semantico.TablaSimbolos entorno, ObservableList<String[]> salida) {
-        for (semantico.Simbolo sim : entorno.tabla.values()) {
-            if ("Clase".equals(sim.categoria)) {
-                int numAttrs = 0;
-                StringBuilder detalleAttrs = new StringBuilder();
-                for (semantico.Simbolo p : sim.parametros) {
-                    if ("Atributo".equals(p.categoria)) {
-                        if (numAttrs > 0) detalleAttrs.append(", ");
-                        detalleAttrs.append(p.id).append(":").append(p.tipo);
-                        numAttrs++;
-                    }
-                }
-                int numMetodos = (sim.vTableFirmas != null) ? sim.vTableFirmas.size() : 0;
-                String resumen = numAttrs + " atr., " + numMetodos + " mét."
-                        + (numAttrs > 0 ? " [" + detalleAttrs + "]" : "");
-
-                salida.add(new String[]{
-                        sim.id,
-                        "Clase / Estructura",
-                        "Definido por usuario",
-                        (sim.clasePadre != null && !sim.clasePadre.isEmpty()) ? sim.clasePadre : "-",
-                        (sim.paquete != null && !sim.paquete.isEmpty()) ? sim.paquete : "(default)",
-                        sim.visibilidad != null ? sim.visibilidad : "default",
-                        sim.tamano + " words (" + (sim.tamano * 4) + " B)",
-                        "-",
-                        resumen
-                });
-            }
-        }
-        for (semantico.TablaSimbolos hijo : entorno.hijos) {
-            recolectarTiposUsuarioRecursivo(hijo, salida);
-        }
     }
 
     private void recolectarSimbolosRecursivo(semantico.TablaSimbolos entorno, List<String[]> filas) {

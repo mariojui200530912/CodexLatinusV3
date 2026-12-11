@@ -75,53 +75,11 @@ public class NodoRetornar extends Instruccion {
 
         // VALIDACION SEMANTICA
         boolean esperaArreglo = simRetorno.dimensionesArreglo != null && !simRetorno.dimensionesArreglo.isEmpty();
-        boolean esValido;
-        if (esperaArreglo) {
-            esValido = (resValor.tipo == TipoDato.NULO) || (resValor.esArreglo && ValidadorTipos.validarAsignacion(tipoEsperado, resValor.tipo));
-        } else if (resValor.esArreglo) {
-            esValido = false;
-        } else {
-            esValido = ValidadorTipos.validarAsignacion(tipoEsperado, resValor.tipo);
-        }
-
-        if (!esValido) {
-            GestorErrores.getInstancia().agregarError(
-                    TipoError.SEMANTICO,
-                    "Incompatibilidad de tipos en el retorno: Se esperaba '" + tipoObjetoEsperado + (esperaArreglo ? "[]" : "")
-                            + "' pero se retornó '" + resValor.tipo + (resValor.esArreglo ? "[]" : "") + "'.",
-                    linea, columna
-            );
+        String tipoObjEsperado = (tipoEsperado == TipoDato.OBJETO) ? tipoObjetoEsperado : null;
+        if (!ValidadorTipos.validarCompatibilidadCompleta(
+                entorno, tipoEsperado, tipoObjEsperado, esperaArreglo, resValor,
+                "en el retorno", linea, columna)) {
             return null;
-        }
-
-        // Validacion de Herencia (Polimorfismo / Upcasting)
-        if (tipoEsperado == TipoDato.OBJETO && resValor.tipo == TipoDato.OBJETO) {
-            if (resValor.tipoStringOriginal != null) {
-                boolean esCompatible = false;
-                String claseActual = resValor.tipoStringOriginal;
-
-                while (claseActual != null && !claseActual.isEmpty()) {
-                    if (claseActual.equals(tipoObjetoEsperado)) {
-                        esCompatible = true;
-                        break;
-                    }
-                    Simbolo simClaseActual = entorno.buscarClase(claseActual);
-                    if (simClaseActual != null && "Clase".equals(simClaseActual.categoria)) {
-                        claseActual = simClaseActual.clasePadre;
-                    } else {
-                        break;
-                    }
-                }
-
-                if (!esCompatible) {
-                    GestorErrores.getInstancia().agregarError(
-                            TipoError.SEMANTICO,
-                            "Incompatibilidad de clases: No se puede retornar un objeto de clase '" + resValor.tipoStringOriginal + "' donde se espera '" + tipoObjetoEsperado + "'.",
-                            linea, columna
-                    );
-                    return null;
-                }
-            }
         }
 
         // GENERACION C3D

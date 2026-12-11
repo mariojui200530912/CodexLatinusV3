@@ -158,14 +158,4 @@ public class LlamadaMetodo extends Expresion {
 
         return new ResultadoC3D(null, TipoDato.VOID);
     }
-
-    private boolean esSubclaseDe(TablaSimbolos entorno, String claseHija, String claseBase) {
-        String actual = claseHija;
-        while (actual != null && !actual.isEmpty()) {
-            if (actual.equals(claseBase)) return true;
-            Simbolo simC = entorno.buscarClase(actual);
-            actual = (simC != null && "Clase".equals(simC.categoria)) ? simC.clasePadre : null;
-        }
-        return false;
-    }
 }

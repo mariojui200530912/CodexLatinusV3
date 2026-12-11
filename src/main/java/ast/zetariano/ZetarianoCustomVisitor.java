@@ -2,6 +2,7 @@ package ast.zetariano;
 
 import ast.Expresion;
 import ast.Instruccion;
+import ast.VisitorUtils;
 import ast.expresiones.*;
 import ast.instrucciones.*;
 import ast.instrucciones.NodoIncrementoDecremento;
@@ -186,9 +187,7 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
     public Object visitBloque(BloqueContext ctx) {
         List<Instruccion> instrucciones = new ArrayList<>();
         for (InstruccionContext instCtx : ctx.instruccion()) {
-            Object res = visit(instCtx);
-            if (res instanceof List) instrucciones.addAll((List<Instruccion>) res);
-            else if (res != null) instrucciones.add((Instruccion) res);
+            VisitorUtils.agregarInstruccion(instrucciones, visit(instCtx));
         }
         return instrucciones;
     }
@@ -257,15 +256,11 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
         Expresion condicion = (Expresion) visit(ctx.expresion());
 
         List<Instruccion> bloqueVerdadero = new ArrayList<>();
-        Object resVerdadero = visit(ctx.instruccion(0));
-        if (resVerdadero instanceof List) bloqueVerdadero.addAll((List<Instruccion>) resVerdadero);
-        else if (resVerdadero != null) bloqueVerdadero.add((Instruccion) resVerdadero);
+        VisitorUtils.agregarInstruccion(bloqueVerdadero, visit(ctx.instruccion(0)));
 
         List<Instruccion> bloqueFalso = new ArrayList<>();
         if (ctx.ELSE() != null) {
-            Object resFalso = visit(ctx.instruccion(1));
-            if (resFalso instanceof List) bloqueFalso.addAll((List<Instruccion>) resFalso);
-            else if (resFalso != null) bloqueFalso.add((Instruccion) resFalso);
+            VisitorUtils.agregarInstruccion(bloqueFalso, visit(ctx.instruccion(1)));
         }
 
         return new NodoIf(condicion, bloqueVerdadero, bloqueFalso, linea, col);
@@ -313,9 +308,7 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
         }
 
         List<Instruccion> bloque = new ArrayList<>();
-        Object resBloque = visit(ctx.instruccion());
-        if (resBloque instanceof List) bloque.addAll((List<Instruccion>) resBloque);
-        else if (resBloque != null) bloque.add((Instruccion) resBloque);
+        VisitorUtils.agregarInstruccion(bloque, visit(ctx.instruccion()));
 
         return new NodoPara(inicializacion, condicion, actualizacion, bloque, linea, col);
     }
@@ -361,20 +354,9 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
             args = (List<Expresion>) visit(ctx.argumentos());
         }
 
-        Expresion llamada = construirLlamada(base, args, linea, col);
+        Expresion llamada = VisitorUtils.construirLlamada(base, args, linea, col);
         if (llamada != null) {
             return new NodoLlamada(llamada, linea, col);
-        }
-        return null;
-    }
-
-    private Expresion construirLlamada(Expresion base, List<Expresion> args, int linea, int col) {
-        if (base instanceof AccesoPropiedad) {
-            AccesoPropiedad prop = (AccesoPropiedad) base;
-            return new LlamadaMetodo(prop.objetoBase, prop.idPropiedad, args, linea, col);
-        } else if (base instanceof AccesoVariable) {
-            AccesoVariable var = (AccesoVariable) base;
-            return new LlamadaFuncion(var.id, args, linea, col);
         }
         return null;
     }
@@ -383,9 +365,7 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
     public Object visitWhileStmt(WhileStmtContext ctx) {
         Expresion condicion = (Expresion) visit(ctx.expresion());
         List<Instruccion> bloque = new ArrayList<>();
-        Object res = visit(ctx.instruccion());
-        if (res instanceof List) bloque.addAll((List<Instruccion>) res);
-        else if (res != null) bloque.add((Instruccion) res);
+        VisitorUtils.agregarInstruccion(bloque, visit(ctx.instruccion()));
         return new NodoMientras(condicion, bloque, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
 
@@ -393,9 +373,7 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
     public Object visitDoWhileStmt(DoWhileStmtContext ctx) {
         Expresion condicion = (Expresion) visit(ctx.expresion());
         List<Instruccion> bloque = new ArrayList<>();
-        Object res = visit(ctx.instruccion());
-        if (res instanceof List) bloque.addAll((List<Instruccion>) res);
-        else if (res != null) bloque.add((Instruccion) res);
+        VisitorUtils.agregarInstruccion(bloque, visit(ctx.instruccion()));
         return new NodoHacerMientras(bloque, condicion, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
 
@@ -418,9 +396,7 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
         Expresion valorCaso = (Expresion) visit(ctx.expresion());
         List<Instruccion> instrucciones = new ArrayList<>();
         for (InstruccionContext instCtx : ctx.instruccion()) {
-            Object res = visit(instCtx);
-            if (res instanceof List) instrucciones.addAll((List<Instruccion>) res);
-            else if (res != null) instrucciones.add((Instruccion) res);
+            VisitorUtils.agregarInstruccion(instrucciones, visit(instCtx));
         }
         return new NodoCaso(valorCaso, instrucciones, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
@@ -429,9 +405,7 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
     public Object visitDefaultCode(DefaultCodeContext ctx) {
         List<Instruccion> instrucciones = new ArrayList<>();
         for (InstruccionContext instCtx : ctx.instruccion()) {
-            Object res = visit(instCtx);
-            if (res instanceof List) instrucciones.addAll((List<Instruccion>) res);
-            else if (res != null) instrucciones.add((Instruccion) res);
+            VisitorUtils.agregarInstruccion(instrucciones, visit(instCtx));
         }
         return instrucciones;
     }
@@ -472,23 +446,13 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
                             && ((TerminalNode) ctx.getChild(i + 1)).getSymbol().getType() == ZetarianoParser.PAREN_C) {
                         i++;
                     }
-                    Expresion llamada = construirLlamada(actual, args, linea, col);
+                    Expresion llamada = VisitorUtils.construirLlamada(actual, args, linea, col);
                     if (llamada != null) {
                         actual = llamada;
                     }
                 }
             } else if (hijo instanceof ExpresionContext) {
-                Expresion indice = (Expresion) visit(hijo);
-
-                if (actual instanceof AccesoArreglo) {
-                    // Agrupar índices contiguos en la lista del nodo existente (ej. matriz[1][2])
-                    ((AccesoArreglo) actual).indices.add(indice);
-                } else {
-                    // Primer índice: crear el nodo instanciando la lista
-                    List<Expresion> listaIndices = new ArrayList<>();
-                    listaIndices.add(indice);
-                    actual = new AccesoArreglo(actual, listaIndices, linea, col);
-                }
+                actual = VisitorUtils.agregarIndiceArreglo(actual, (Expresion) visit(hijo), linea, col);
             }
             i++;
         }
@@ -566,7 +530,7 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
     @Override
     public Object visitExprCaracter(ExprCaracterContext ctx) {
         String str = ctx.getText();
-        String valor = procesarEscapes(str.substring(1, str.length() - 1));
+        String valor = VisitorUtils.procesarEscapes(str.substring(1, str.length() - 1));
         return new Primitivo(valor, TipoDato.CARACTER, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
 
@@ -620,7 +584,7 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
             List<Expresion> args = new ArrayList<>();
             if (ctx.argumentos() != null) args = (List<Expresion>) visit(ctx.argumentos());
 
-            Expresion llamada = construirLlamada(base, args, linea, col);
+            Expresion llamada = VisitorUtils.construirLlamada(base, args, linea, col);
             if (llamada != null) {
                 return llamada;
             }
@@ -650,31 +614,8 @@ public class ZetarianoCustomVisitor extends ZetarianoBaseVisitor<Object> {
     @Override
     public Object visitExprCadena(ExprCadenaContext ctx) {
         String stringCrudo = ctx.getText();
-        String valor = procesarEscapes(stringCrudo.substring(1, stringCrudo.length() - 1));
+        String valor = VisitorUtils.procesarEscapes(stringCrudo.substring(1, stringCrudo.length() - 1));
         return new Primitivo(valor, TipoDato.CADENA, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
-    }
-
-    private String procesarEscapes(String texto) {
-        StringBuilder sb = new StringBuilder(texto.length());
-        for (int i = 0; i < texto.length(); i++) {
-            char c = texto.charAt(i);
-            if (c == '\\' && i + 1 < texto.length()) {
-                char sig = texto.charAt(++i);
-                switch (sig) {
-                    case 'n': sb.append('\n'); break;
-                    case 't': sb.append('\t'); break;
-                    case 'r': sb.append('\r'); break;
-                    case '"': sb.append('"'); break;
-                    case '\'': sb.append('\''); break;
-                    case '\\': sb.append('\\'); break;
-                    case '0': sb.append('\0'); break;
-                    default: sb.append(sig); break;
-                }
-            } else {
-                sb.append(c);
-            }
-        }
-        return sb.toString();
     }
 
     @Override

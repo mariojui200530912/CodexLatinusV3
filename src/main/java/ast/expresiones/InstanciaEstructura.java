@@ -86,24 +86,10 @@ public class InstanciaEstructura extends Expresion {
                 return new ResultadoC3D(null, TipoDato.ERROR);
             }
 
-            boolean compatible;
-            if (attrEsArreglo) {
-                compatible = (resVal.tipo == TipoDato.NULO)
-                        || (resVal.esArreglo && ValidadorTipos.validarAsignacion(tipoAttr, resVal.tipo));
-            } else if (resVal.esArreglo) {
-                compatible = false;
-            } else {
-                compatible = ValidadorTipos.validarAsignacion(tipoAttr, resVal.tipo);
-            }
-
-            if (!compatible) {
-                GestorErrores.getInstancia().agregarError(
-                        TipoError.SEMANTICO,
-                        "Incompatibilidad de tipos en el atributo '" + attr.id + "' de la estructura '"
-                                + nombreEstructura + "': se esperaba '" + attr.tipo + (attrEsArreglo ? "[]" : "")
-                                + "' pero se recibió '" + resVal.tipo + (resVal.esArreglo ? "[]" : "") + "'.",
-                        linea, columna
-                );
+            String tipoObjAttr = (tipoAttr == TipoDato.OBJETO) ? attr.tipo : null;
+            if (!ValidadorTipos.validarCompatibilidadCompleta(
+                    entorno, tipoAttr, tipoObjAttr, attrEsArreglo, resVal,
+                    "en el atributo '" + attr.id + "' de '" + nombreEstructura + "'", linea, columna)) {
                 return new ResultadoC3D(null, TipoDato.ERROR);
             }
 

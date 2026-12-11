@@ -78,59 +78,10 @@ public class Asignacion extends Instruccion {
             return null;
         }
 
-        if (resDestino.esArreglo) {
-            if (resValor.tipo != TipoDato.NULO && (!resValor.esArreglo || !ValidadorTipos.validarAsignacion(resDestino.tipo, resValor.tipo))) {
-                GestorErrores.getInstancia().agregarError(
-                        TipoError.SEMANTICO,
-                        "Incompatibilidad de tipos en asignación: No se puede asignar '" + resValor.tipo + (resValor.esArreglo ? "[]" : "") + "' a un arreglo de '" + resDestino.tipo + "'.",
-                        linea, columna
-                );
-                return null;
-            }
-        } else if (resValor.esArreglo) {
-            GestorErrores.getInstancia().agregarError(
-                    TipoError.SEMANTICO,
-                    "Incompatibilidad de tipos en asignación: No se puede asignar un arreglo a una variable de tipo '" + resDestino.tipo + "'.",
-                    linea, columna
-            );
+        if (!ValidadorTipos.validarCompatibilidadCompleta(
+                entorno, resDestino.tipo, resDestino.tipoStringOriginal, resDestino.esArreglo, resValor,
+                "en asignación", linea, columna)) {
             return null;
-        } else if (!ValidadorTipos.validarAsignacion(resDestino.tipo, resValor.tipo)) {
-            GestorErrores.getInstancia().agregarError(
-                    TipoError.SEMANTICO,
-                    "Incompatibilidad de tipos en asignación: No se puede asignar '" + resValor.tipo + "' a '" + resDestino.tipo + "'.",
-                    linea, columna
-            );
-            return null;
-        }
-
-        if (resDestino.tipo == TipoDato.OBJETO && resValor.tipo == TipoDato.OBJETO) {
-            if (resDestino.tipoStringOriginal != null && resValor.tipoStringOriginal != null) {
-                boolean esCompatible = false;
-                String claseActual = resValor.tipoStringOriginal;
-
-                while (claseActual != null && !claseActual.isEmpty()) {
-                    if (claseActual.equals(resDestino.tipoStringOriginal)) {
-                        esCompatible = true;
-                        break;
-                    }
-
-                    Simbolo simClaseActual = entorno.buscarClase(claseActual);
-                    if (simClaseActual != null && "Clase".equals(simClaseActual.categoria)) {
-                        claseActual = simClaseActual.clasePadre;
-                    } else {
-                        break;
-                    }
-                }
-
-                if (!esCompatible) {
-                    GestorErrores.getInstancia().agregarError(
-                            TipoError.SEMANTICO,
-                            "Incompatibilidad de clases: No se puede asignar un objeto de clase '" + resValor.tipoStringOriginal + "' a una referencia de tipo '" + resDestino.tipoStringOriginal + "'. No hay relación de herencia.",
-                            linea, columna
-                    );
-                    return null;
-                }
-            }
         }
 
         cuartetas.Operando3D valorFinal = resValor.valorC3D;

@@ -1,4 +1,4 @@
-// Generated from src/main/antlr4/pigLatin/PigLatin.g4 by ANTLR 4.13.2
+// Generated from C:/Users/Hp/IntelliJProjects/CodexLatinusV3/src/main/antlr4/pigLatin/PigLatin.g4 by ANTLR 4.13.2
 package gramaticas.pigLatin;
 import org.antlr.v4.runtime.atn.*;
 import org.antlr.v4.runtime.dfa.DFA;

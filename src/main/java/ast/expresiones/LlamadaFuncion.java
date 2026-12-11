@@ -113,54 +113,13 @@ public class LlamadaFuncion extends Expresion {
             Simbolo paramFormal = simFuncion.parametros.get(i);
 
             TipoDato tipoEsperado = ValidadorTipos.parsearTipo(paramFormal.tipo);
-            String tipoObjetoEsperado = paramFormal.tipo;
+            String tipoObjetoEsperado = (tipoEsperado == TipoDato.OBJETO) ? paramFormal.tipo : null;
             boolean esArrayEsperado = paramFormal.dimensionesArreglo != null && !paramFormal.dimensionesArreglo.isEmpty();
 
-            boolean esAsignacionValida;
-            if (esArrayEsperado) {
-                esAsignacionValida = (resArg.tipo == TipoDato.NULO) || (resArg.esArreglo && ValidadorTipos.validarAsignacion(tipoEsperado, resArg.tipo));
-            } else if (resArg.esArreglo) {
-                esAsignacionValida = false;
-            } else {
-                esAsignacionValida = ValidadorTipos.validarAsignacion(tipoEsperado, resArg.tipo);
-            }
-
-            if (!esAsignacionValida) {
-                GestorErrores.getInstancia().agregarError(
-                        TipoError.SEMANTICO,
-                        "Incompatibilidad de tipos en argumento " + (i + 1) + " de '" + idFuncion + "': Se esperaba '" + tipoObjetoEsperado + (esArrayEsperado ? "[]" : "") + "' pero se envió '" + resArg.tipo + (resArg.esArreglo ? "[]" : "") + "'.",
-                        linea, columna
-                );
+            if (!ValidadorTipos.validarCompatibilidadCompleta(
+                    entorno, tipoEsperado, tipoObjetoEsperado, esArrayEsperado, resArg,
+                    "en argumento " + (i + 1) + " de '" + idFuncion + "'", linea, columna)) {
                 return new ResultadoC3D(null, TipoDato.ERROR);
-            }
-
-            if (tipoEsperado == TipoDato.OBJETO && resArg.tipo == TipoDato.OBJETO) {
-                if (resArg.tipoStringOriginal != null) {
-                    boolean esCompatible = false;
-                    String claseActual = resArg.tipoStringOriginal;
-
-                    while (claseActual != null && !claseActual.isEmpty()) {
-                        if (claseActual.equals(tipoObjetoEsperado)) {
-                            esCompatible = true;
-                            break;
-                        }
-                        Simbolo simClaseActual = entorno.buscarClase(claseActual);
-                        if (simClaseActual != null && "Clase".equals(simClaseActual.categoria)) {
-                            claseActual = simClaseActual.clasePadre;
-                        } else {
-                            break;
-                        }
-                    }
-
-                    if (!esCompatible) {
-                        GestorErrores.getInstancia().agregarError(
-                                TipoError.SEMANTICO,
-                                "Incompatibilidad de clases en argumento " + (i + 1) + ": No se puede enviar un objeto de clase '" + resArg.tipoStringOriginal + "' como parámetro de tipo '" + tipoObjetoEsperado + "'.",
-                                linea, columna
-                        );
-                        return new ResultadoC3D(null, TipoDato.ERROR);
-                    }
-                }
             }
 
             AccesoTemporal t_posArg = new AccesoTemporal(gen.generarTemporal());

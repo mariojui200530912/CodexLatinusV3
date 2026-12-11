@@ -122,4 +122,56 @@ public class ValidadorTipos {
     public static int obtenerPeso(String tipoString) {
         return obtenerPeso(parsearTipo(tipoString));
     }
+
+    /**
+     * Valida compatibilidad completa (primitivos, arreglos, null y jerarquía de clases/herencia)
+     * entre un destino esperado y un ResultadoC3D origen. Reporta el error semántico si falla.
+     */
+    public static boolean validarCompatibilidadCompleta(
+            TablaSimbolos entorno,
+            TipoDato tipoDestino,
+            String tipoObjetoDestino,
+            boolean destinoEsArreglo,
+            ast.ResultadoC3D resOrigen,
+            String contextoError,
+            int linea,
+            int columna) {
+        boolean esValida;
+        if (destinoEsArreglo) {
+            esValida = (resOrigen.tipo == TipoDato.NULO)
+                    || (resOrigen.esArreglo && validarAsignacion(tipoDestino, resOrigen.tipo));
+        } else if (resOrigen.esArreglo) {
+            esValida = false;
+        } else {
+            esValida = validarAsignacion(tipoDestino, resOrigen.tipo);
+        }
+
+        String etiquetaDestino = (tipoDestino == TipoDato.OBJETO && tipoObjetoDestino != null)
+                ? tipoObjetoDestino : tipoDestino.toString();
+
+        if (!esValida) {
+            errores.GestorErrores.getInstancia().agregarError(
+                    errores.TipoError.SEMANTICO,
+                    "Incompatibilidad de tipos " + contextoError + ": se esperaba '"
+                            + etiquetaDestino + (destinoEsArreglo ? "[]" : "")
+                            + "' pero se recibió '" + resOrigen.tipo + (resOrigen.esArreglo ? "[]" : "") + "'.",
+                    linea, columna
+            );
+            return false;
+        }
+
+        if (tipoDestino == TipoDato.OBJETO && resOrigen.tipo == TipoDato.OBJETO
+                && tipoObjetoDestino != null && resOrigen.tipoStringOriginal != null) {
+            if (!ValidadorAcceso.esSubclaseDe(entorno, resOrigen.tipoStringOriginal, tipoObjetoDestino)) {
+                errores.GestorErrores.getInstancia().agregarError(
+                        errores.TipoError.SEMANTICO,
+                        "Incompatibilidad de clases " + contextoError + ": no se puede asignar un objeto '"
+                                + resOrigen.tipoStringOriginal + "' donde se espera '" + tipoObjetoDestino + "'.",
+                        linea, columna
+                );
+                return false;
+            }
+        }
+        return true;
+    }
 }

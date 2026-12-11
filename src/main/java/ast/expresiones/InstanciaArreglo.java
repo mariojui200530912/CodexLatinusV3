@@ -64,6 +64,9 @@ public class InstanciaArreglo extends Expresion {
         // Mover H para reservar el espacio de los datos aplanados
         gen.agregarCuarteta(new OperacionBinaria3D(new PunteroGlobal3D("H"), new PunteroGlobal3D("H"), "+", t_tamanoTotal));
 
+        String nombreElem = (tipo == TipoDato.OBJETO && tipoObjeto != null) ? tipoObjeto : tipo.toString();
+        semantico.TablaTipos.getInstancia().registrarTipoArreglo(nombreElem, dimensiones.size());
+
         ResultadoC3D resFinal = new ResultadoC3D(t_refArreglo, tipo);
         if (tipo == TipoDato.OBJETO) {
             resFinal.tipoStringOriginal = tipoObjeto;

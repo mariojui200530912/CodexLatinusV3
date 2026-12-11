@@ -82,6 +82,7 @@ public class Declaracion extends Instruccion {
         Simbolo simNuevaVariable = new Simbolo(idVariable, tipoString, "Variable");
         if (this.esArreglo) {
             simNuevaVariable.dimensionesArreglo.add(1);
+            semantico.TablaTipos.getInstancia().registrarTipoArreglo(tipoString, 1);
         }
 
         entorno.insertar(simNuevaVariable);
@@ -92,51 +93,10 @@ public class Declaracion extends Instruccion {
         ));
 
         if (resValor != null && resValor.tipo != TipoDato.ERROR) {
-            boolean esValida;
-            if (this.esArreglo) {
-                esValida = (resValor.tipo == TipoDato.NULO) || (resValor.esArreglo && ValidadorTipos.validarAsignacion(this.tipo, resValor.tipo));
-            } else if (resValor.esArreglo) {
-                esValida = false;
-            } else {
-                esValida = ValidadorTipos.validarAsignacion(this.tipo, resValor.tipo);
-            }
-
-            if (!esValida) {
-                GestorErrores.getInstancia().agregarError(
-                        TipoError.SEMANTICO,
-                        "Incompatibilidad de tipos: No se puede inicializar un '" + this.tipo + (this.esArreglo ? "[]" : "") + "' con un valor '" + resValor.tipo + (resValor.esArreglo ? "[]" : "") + "'.",
-                        linea, columna
-                );
+            if (!ValidadorTipos.validarCompatibilidadCompleta(
+                    entorno, this.tipo, this.tipoObjeto, this.esArreglo, resValor,
+                    "en declaración de '" + idVariable + "'", linea, columna)) {
                 return null;
-            }
-
-            if (this.tipo == TipoDato.OBJETO && resValor.tipo == TipoDato.OBJETO) {
-                if (this.tipoObjeto != null && resValor.tipoStringOriginal != null) {
-                    boolean esCompatible = false;
-                    String claseActual = resValor.tipoStringOriginal;
-
-                    while (claseActual != null && !claseActual.isEmpty()) {
-                        if (claseActual.equals(this.tipoObjeto)) {
-                            esCompatible = true;
-                            break;
-                        }
-                        Simbolo simClaseActual = entorno.buscarClase(claseActual);
-                        if (simClaseActual != null && "Clase".equals(simClaseActual.categoria)) {
-                            claseActual = simClaseActual.clasePadre;
-                        } else {
-                            break;
-                        }
-                    }
-
-                    if (!esCompatible) {
-                        GestorErrores.getInstancia().agregarError(
-                                TipoError.SEMANTICO,
-                                "Incompatibilidad de clases: No se puede inicializar la variable '" + this.tipoObjeto + "' con un objeto '" + resValor.tipoStringOriginal + "'.",
-                                linea, columna
-                        );
-                        return null;
-                    }
-                }
             }
 
             cuartetas.Operando3D valorFinal = resValor.valorC3D;

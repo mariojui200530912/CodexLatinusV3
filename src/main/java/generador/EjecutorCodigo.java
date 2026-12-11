@@ -13,10 +13,11 @@ public class EjecutorCodigo {
 
     private static final String PREF_GCC_PATH = "codex_gcc_path";
     private static final String PREF_RARS_PATH = "codex_rars_path";
-    private static final int TIMEOUT_SEGUNDOS = 15;
+    private static final int TIMEOUT_COMPILACION_SEG = 20;
 
     private final Preferences prefs = Preferences.userNodeForPackage(EjecutorCodigo.class);
     private final AtomicReference<Process> procesoActivo = new AtomicReference<>(null);
+    private final AtomicReference<BufferedWriter> stdinActivo = new AtomicReference<>(null);
 
     public String getRutaCompiladorC() {
         return prefs.get(PREF_GCC_PATH, "");
@@ -42,7 +43,37 @@ public class EjecutorCodigo {
         }
     }
 
+    public boolean estaEjecutando() {
+        Process p = procesoActivo.get();
+        return p != null && p.isAlive();
+    }
+
+    /**
+     * Envía una línea de entrada estándar en tiempo real al proceso vivo (C o RARS).
+     */
+    public boolean enviarEntrada(String linea) {
+        BufferedWriter writer = stdinActivo.get();
+        Process p = procesoActivo.get();
+        if (writer == null || p == null || !p.isAlive()) {
+            return false;
+        }
+        try {
+            synchronized (writer) {
+                writer.write(linea != null ? linea : "");
+                writer.write("\n");
+                writer.flush();
+            }
+            return true;
+        } catch (IOException ex) {
+            return false;
+        }
+    }
+
     public void detenerProcesoActual() {
+        BufferedWriter writer = stdinActivo.getAndSet(null);
+        if (writer != null) {
+            try { writer.close(); } catch (IOException ignored) {}
+        }
         Process p = procesoActivo.getAndSet(null);
         if (p != null && p.isAlive()) {
             p.destroyForcibly();
@@ -58,14 +89,12 @@ public class EjecutorCodigo {
             return configurado;
         }
 
-        // Probar comandos directos en PATH
         for (String cmd : new String[]{"gcc", "clang"}) {
             if (comandoDisponible(cmd, "--version")) {
                 return cmd;
             }
         }
 
-        // Rutas comunes en Windows (MSYS2 / MinGW / TDM-GCC / LLVM)
         String[] rutasComunes = {
                 "C:\\msys64\\ucrt64\\bin\\gcc.exe",
                 "C:\\msys64\\mingw64\\bin\\gcc.exe",
@@ -127,20 +156,22 @@ public class EjecutorCodigo {
     }
 
     /**
-     * Compila un archivo .c a ejecutable y lo ejecuta en segundo plano.
+     * Compila un archivo .c a ejecutable y lo corre de forma interactiva en vivo.
+     * onOutput recibe fragmentos de texto tal como llegan (incluyendo prompts sin salto de línea).
      */
-    public void compilarYEjecutarC(File archivoC, String stdinTexto, Consumer<String> onLog, Runnable onFinish) {
+    public void compilarYEjecutarCInteractivo(File archivoC, Consumer<String> onOutput, Runnable onFinish) {
+        detenerProcesoActual();
         Thread hilo = new Thread(() -> {
             try {
                 if (archivoC == null || !archivoC.isFile()) {
-                    onLog.accept("✖ No existe el archivo C para compilar. Compila primero tu archivo .pig.");
+                    onOutput.accept("✖ No existe el archivo C para compilar. Compila primero tu archivo .pig.\n");
                     return;
                 }
 
                 String compilador = detectarCompiladorC();
                 if (compilador == null) {
-                    onLog.accept("✖ No se encontró ningún compilador C (gcc / clang) en el sistema.");
-                    onLog.accept("  Instala MinGW/MSYS2 (gcc) o selecciona la ruta en: Configuración -> Configurar ruta de gcc/clang...");
+                    onOutput.accept("✖ No se encontró ningún compilador C (gcc / clang) en el sistema.\n");
+                    onOutput.accept("  Instala MinGW/MSYS2 (gcc) o selecciona la ruta en: Configuración -> Configurar ruta de gcc/clang...\n");
                     return;
                 }
 
@@ -148,33 +179,31 @@ public class EjecutorCodigo {
                 String nombreBase = archivoC.getName().replaceAll("\\.c$", "");
                 File ejecutable = new File(archivoC.getParentFile(), nombreBase + (esWindows ? ".exe" : ".out"));
 
-                onLog.accept("=== COMPILANDO CÓDIGO C (" + compilador + ") ===");
-                int codigoCompilacion = ejecutarComando(
+                onOutput.accept("=== COMPILANDO CÓDIGO C (" + compilador + ") ===\n");
+                int codigoCompilacion = ejecutarNoInteractivo(
                         List.of(compilador, archivoC.getAbsolutePath(), "-o", ejecutable.getAbsolutePath()),
                         archivoC.getParentFile(),
-                        null,
-                        onLog
+                        onOutput
                 );
 
                 if (codigoCompilacion != 0) {
-                    onLog.accept("✖ La compilación de C falló (código de salida: " + codigoCompilacion + ").");
+                    onOutput.accept("✖ La compilación de C falló (código de salida: " + codigoCompilacion + ").\n");
                     return;
                 }
 
-                onLog.accept("✔ Compilación C exitosa: " + ejecutable.getName());
-                onLog.accept("=== EJECUTANDO BINARIO C ===");
+                onOutput.accept("✔ Compilación C exitosa: " + ejecutable.getName() + "\n");
+                onOutput.accept("=== EJECUTANDO BINARIO C (Consola interactiva) ===\n");
 
-                int codigoEjecucion = ejecutarComando(
+                int codigoEjecucion = ejecutarInteractivo(
                         List.of(ejecutable.getAbsolutePath()),
                         archivoC.getParentFile(),
-                        stdinTexto,
-                        onLog
+                        onOutput
                 );
-                onLog.accept("\n--- Ejecución C finalizada (código: " + codigoEjecucion + ") ---");
+                onOutput.accept("\n--- Ejecución C finalizada (código: " + codigoEjecucion + ") ---\n");
             } catch (Exception ex) {
-                onLog.accept("✖ Error al ejecutar código C: " + ex.getMessage());
+                onOutput.accept("\n✖ Error al ejecutar código C: " + ex.getMessage() + "\n");
             } finally {
-                procesoActivo.set(null);
+                limpiarReferenciasProceso();
                 if (onFinish != null) onFinish.run();
             }
         }, "Codex-Exec-C");
@@ -183,39 +212,37 @@ public class EjecutorCodigo {
     }
 
     /**
-     * Ejecuta un archivo .s (RISC-V) en modo consola usando RARS (java -jar rars.jar nc sm archivo.s).
+     * Ejecuta un archivo .s (RISC-V) de forma interactiva en vivo usando RARS (java -jar rars.jar nc sm).
      */
-    public void ejecutarRiscV(File archivoS, File directorioProyecto, String stdinTexto, Consumer<String> onLog, Runnable onFinish) {
+    public void ejecutarRiscVInteractivo(File archivoS, File directorioProyecto, Consumer<String> onOutput, Runnable onFinish) {
+        detenerProcesoActual();
         Thread hilo = new Thread(() -> {
             try {
                 if (archivoS == null || !archivoS.isFile()) {
-                    onLog.accept("✖ No existe el archivo RISC-V (.s) para ejecutar. Compila primero tu archivo .pig.");
+                    onOutput.accept("✖ No existe el archivo RISC-V (.s) para ejecutar. Compila primero tu archivo .pig.\n");
                     return;
                 }
 
                 File rarsJar = detectarRarsJar(directorioProyecto);
                 if (rarsJar == null) {
-                    onLog.accept("✖ No se encontró RARS (rars*.jar).");
-                    onLog.accept("  Descarga rars.jar desde GitHub (TheThirdOne/rars) y configúralo en:");
-                    onLog.accept("  Configuración -> Configurar ruta de RARS (.jar)...");
+                    onOutput.accept("✖ No se encontró RARS (rars*.jar).\n");
+                    onOutput.accept("  Descarga rars.jar (TheThirdOne/rars) o configúralo en: Configuración -> Configurar ruta de RARS (.jar)...\n");
                     return;
                 }
 
                 String javaBin = obtenerBinarioJava();
-                onLog.accept("=== EJECUTANDO ENSAMBLADOR RISC-V (RARS: " + rarsJar.getName() + ") ===");
+                onOutput.accept("=== EJECUTANDO RISC-V EN VIVO (RARS: " + rarsJar.getName() + ") ===\n");
 
-                // nc = no copyright notice, sm = start execution at global main
-                int codigo = ejecutarComando(
+                int codigo = ejecutarInteractivo(
                         List.of(javaBin, "-jar", rarsJar.getAbsolutePath(), "nc", "sm", archivoS.getAbsolutePath()),
                         archivoS.getParentFile(),
-                        stdinTexto,
-                        onLog
+                        onOutput
                 );
-                onLog.accept("\n--- Ejecución RISC-V finalizada (código: " + codigo + ") ---");
+                onOutput.accept("\n--- Ejecución RISC-V finalizada (código: " + codigo + ") ---\n");
             } catch (Exception ex) {
-                onLog.accept("✖ Error al ejecutar RISC-V en RARS: " + ex.getMessage());
+                onOutput.accept("\n✖ Error al ejecutar RISC-V en RARS: " + ex.getMessage() + "\n");
             } finally {
-                procesoActivo.set(null);
+                limpiarReferenciasProceso();
                 if (onFinish != null) onFinish.run();
             }
         }, "Codex-Exec-RISCV");
@@ -226,14 +253,14 @@ public class EjecutorCodigo {
     /**
      * Abre el archivo .s directamente en la interfaz gráfica de RARS para depuración paso a paso.
      */
-    public void abrirEnRarsGui(File archivoS, File directorioProyecto, Consumer<String> onLog) {
+    public void abrirEnRarsGui(File archivoS, File directorioProyecto, Consumer<String> onOutput) {
         if (archivoS == null || !archivoS.isFile()) {
-            onLog.accept("✖ No existe el archivo RISC-V (.s). Compila primero tu archivo .pig.");
+            onOutput.accept("✖ No existe el archivo RISC-V (.s). Compila primero tu archivo .pig.\n");
             return;
         }
         File rarsJar = detectarRarsJar(directorioProyecto);
         if (rarsJar == null) {
-            onLog.accept("✖ No se encontró RARS (rars*.jar). Configúralo en: Configuración -> Configurar ruta de RARS (.jar)...");
+            onOutput.accept("✖ No se encontró RARS (rars*.jar). Configúralo en: Configuración -> Configurar ruta de RARS (.jar)...\n");
             return;
         }
         try {
@@ -241,13 +268,13 @@ public class EjecutorCodigo {
             new ProcessBuilder(javaBin, "-jar", rarsJar.getAbsolutePath(), archivoS.getAbsolutePath())
                     .directory(archivoS.getParentFile())
                     .start();
-            onLog.accept("✔ Abriendo " + archivoS.getName() + " en RARS GUI...");
+            onOutput.accept("✔ Abriendo " + archivoS.getName() + " en RARS GUI...\n");
         } catch (IOException ex) {
-            onLog.accept("✖ No se pudo abrir RARS GUI: " + ex.getMessage());
+            onOutput.accept("✖ No se pudo abrir RARS GUI: " + ex.getMessage() + "\n");
         }
     }
 
-    private int ejecutarComando(List<String> comando, File directorio, String stdinTexto, Consumer<String> onLog) throws Exception {
+    private int ejecutarNoInteractivo(List<String> comando, File directorio, Consumer<String> onOutput) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(comando);
         if (directorio != null && directorio.isDirectory()) {
             pb.directory(directorio);
@@ -256,39 +283,62 @@ public class EjecutorCodigo {
 
         Process proceso = pb.start();
         procesoActivo.set(proceso);
+        try { proceso.getOutputStream().close(); } catch (IOException ignored) {}
 
-        // Enviar stdin si el usuario escribió datos de entrada
-        try (OutputStream os = proceso.getOutputStream()) {
-            if (stdinTexto != null && !stdinTexto.isEmpty()) {
-                String normalizado = stdinTexto.replace("\r\n", "\n");
-                if (!normalizado.endsWith("\n")) normalizado += "\n";
-                os.write(normalizado.getBytes(StandardCharsets.UTF_8));
-                os.flush();
-            }
-        } catch (IOException ignored) {}
+        Thread lector = iniciarLectorStream(proceso.getInputStream(), onOutput);
 
-        // Leer salida en un hilo para evitar bloqueo con timeout
-        Thread lector = new Thread(() -> {
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(proceso.getInputStream(), StandardCharsets.UTF_8))) {
-                String linea;
-                while ((linea = br.readLine()) != null) {
-                    onLog.accept(linea);
-                }
-            } catch (IOException ignored) {}
-        });
-        lector.setDaemon(true);
-        lector.start();
-
-        boolean termino = proceso.waitFor(TIMEOUT_SEGUNDOS, TimeUnit.SECONDS);
+        boolean termino = proceso.waitFor(TIMEOUT_COMPILACION_SEG, TimeUnit.SECONDS);
         if (!termino) {
             proceso.destroyForcibly();
-            onLog.accept("\n⚠ Proceso detenido automáticamente: excedió el límite de " + TIMEOUT_SEGUNDOS + " segundos (posible ciclo infinito o espera de entrada).");
+            onOutput.accept("\n⚠ Compilación cancelada por superar " + TIMEOUT_COMPILACION_SEG + "s.\n");
             lector.join(500);
             return -1;
         }
-
         lector.join(1000);
         return proceso.exitValue();
+    }
+
+    private int ejecutarInteractivo(List<String> comando, File directorio, Consumer<String> onOutput) throws Exception {
+        ProcessBuilder pb = new ProcessBuilder(comando);
+        if (directorio != null && directorio.isDirectory()) {
+            pb.directory(directorio);
+        }
+        pb.redirectErrorStream(true);
+
+        Process proceso = pb.start();
+        procesoActivo.set(proceso);
+        stdinActivo.set(new BufferedWriter(new OutputStreamWriter(proceso.getOutputStream(), StandardCharsets.UTF_8)));
+
+        Thread lector = iniciarLectorStream(proceso.getInputStream(), onOutput);
+
+        int exitCode = proceso.waitFor();
+        lector.join(1000);
+        return exitCode;
+    }
+
+    private Thread iniciarLectorStream(InputStream is, Consumer<String> onOutput) {
+        Thread lector = new Thread(() -> {
+            try (InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
+                char[] buffer = new char[256];
+                int leidos;
+                while ((leidos = reader.read(buffer)) != -1) {
+                    if (leidos > 0) {
+                        onOutput.accept(new String(buffer, 0, leidos).replace("\r\n", "\n"));
+                    }
+                }
+            } catch (IOException ignored) {}
+        }, "Codex-Stream-Reader");
+        lector.setDaemon(true);
+        lector.start();
+        return lector;
+    }
+
+    private void limpiarReferenciasProceso() {
+        BufferedWriter w = stdinActivo.getAndSet(null);
+        if (w != null) {
+            try { w.close(); } catch (IOException ignored) {}
+        }
+        procesoActivo.set(null);
     }
 
     private boolean comandoDisponible(String cmd, String arg) {

@@ -6,6 +6,7 @@ import ast.y.LenguajeYCustomVisitor;
 import ast.zetariano.ZetarianoCustomVisitor;
 import errores.GestorErrores;
 import generador.GeneradorC3D;
+import generador.TraductorC;
 import generador.TraductorRiscV;
 import gramaticas.pigLatin.PigLatinLexer;
 import gramaticas.pigLatin.PigLatinParser;
@@ -394,6 +395,7 @@ public class CompilerTest {
 
         GeneradorC3D.getInstancia().limpiar();
         GestorErrores.getInstancia().limpiarErrores();
+        semantico.TablaTipos.getInstancia().reiniciar();
         GestorErrores.getInstancia().setArchivoActual("integracion");
 
         List<Instruccion> astY = (List<Instruccion>) new LenguajeYCustomVisitor().visit(
@@ -456,6 +458,15 @@ public class CompilerTest {
         String riscv = traductor.traducir(GeneradorC3D.getInstancia().getCuartetas());
         if (!riscv.contains("jal Perro_hablar") || !riscv.contains("jal Animal_hablar")) {
             throw new RuntimeException("El despacho polimórfico no incluyó tanto Animal_hablar como Perro_hablar en RISC-V.");
+        }
+
+        // Verificar TablaTipos
+        semantico.TablaTipos tt = semantico.TablaTipos.getInstancia();
+        if (!tt.existe("ENTERO") || !tt.existe("Animal") || !tt.existe("Perro") || !tt.existe("Dato") || !tt.existe("Perro[]")) {
+            throw new RuntimeException("TablaTipos no registró todos los tipos esperados.");
+        }
+        if (tt.obtenerTamanoWords("Perro") != 3) {
+            throw new RuntimeException("Tamaño en TablaTipos para Perro incorrecto: " + tt.obtenerTamanoWords("Perro"));
         }
     }
 
@@ -761,9 +772,11 @@ public class CompilerTest {
             throw new RuntimeException("Errores semánticos inesperados: " + GestorErrores.getInstancia().getListaErrores());
         }
 
-        String c3d = GeneradorC3D.getInstancia().obtenerCodigoString();
-        String riscv = new TraductorRiscV(GeneradorC3D.getInstancia().getContadorTemporales())
-                .traducir(GeneradorC3D.getInstancia().getCuartetas());
+        GeneradorC3D gen = GeneradorC3D.getInstancia();
+        String c3d = new TraductorC(gen.getContadorTemporales())
+                .traducir(gen.getCodigoFunciones(), gen.getCodigoMain());
+        String riscv = new TraductorRiscV(gen.getContadorTemporales())
+                .traducir(gen.getCuartetas());
 
         // 1. Verificar RISC-V para floats (sin literales decimales en 'li')
         if (riscv.contains("li t0, 1.5") || riscv.contains("li t1, 1.5") || riscv.contains("li t0, 0.0")) {

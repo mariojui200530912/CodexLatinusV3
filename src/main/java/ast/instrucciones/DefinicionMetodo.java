@@ -60,6 +60,7 @@ public class DefinicionMetodo extends Instruccion {
         Simbolo simRetorno = new Simbolo("$retorno", tipoStr, "Metadato");
         if (this.retornaArreglo) {
             simRetorno.dimensionesArreglo.add(1);
+            semantico.TablaTipos.getInstancia().registrarTipoArreglo(tipoStr, 1);
         }
         simRetorno.direccionMemoria = 0;
         entornoLocal.tabla.put("$retorno", simRetorno);
@@ -82,6 +83,7 @@ public class DefinicionMetodo extends Instruccion {
                 Simbolo simParam = new Simbolo(param.id, tipoParamStr, "Variable");
                 if (param.esArreglo) {
                     simParam.dimensionesArreglo.add(1);
+                    semantico.TablaTipos.getInstancia().registrarTipoArreglo(tipoParamStr, 1);
                 }
 
                 entornoLocal.insertar(simParam);

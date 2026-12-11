@@ -2,6 +2,7 @@ package ast.y;
 
 import ast.Expresion;
 import ast.Instruccion;
+import ast.VisitorUtils;
 import ast.expresiones.*;
 import ast.instrucciones.*;
 import ast.instrucciones.NodoIncrementoDecremento;
@@ -88,16 +89,7 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
     }
 
     private void agregarInstruccion(List<Instruccion> lista, Object resultado) {
-        if (resultado == null) return;
-        if (resultado instanceof List<?>) {
-            for (Object obj : (List<?>) resultado) {
-                if (obj instanceof Instruccion) {
-                    lista.add((Instruccion) obj);
-                }
-            }
-        } else if (resultado instanceof Instruccion) {
-            lista.add((Instruccion) resultado);
-        }
+        VisitorUtils.agregarInstruccion(lista, resultado);
     }
 
     @Override
@@ -485,16 +477,7 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
                 actual = new AccesoPropiedad(actual, prop, linea, col);
             } else if (texto.equals("[")) {
                 Expresion indice = (Expresion) visit(ctx.expresion(exprIndex++));
-
-                if (actual instanceof AccesoArreglo) {
-                    // Agrupar índices contiguos en el mismo nodo
-                    ((AccesoArreglo) actual).indices.add(indice);
-                } else {
-                    // Primer índice: crear el nodo
-                    List<Expresion> listaIndices = new ArrayList<>();
-                    listaIndices.add(indice);
-                    actual = new AccesoArreglo(actual, listaIndices, linea, col);
-                }
+                actual = VisitorUtils.agregarIndiceArreglo(actual, indice, linea, col);
             }
         }
         return actual;
@@ -603,38 +586,15 @@ public class LenguajeYCustomVisitor extends LenguajeYBaseVisitor<Object> {
     @Override
     public Object visitExprCadena(LenguajeYParser.ExprCadenaContext ctx) {
         String stringCrudo = ctx.getText();
-        String valor = procesarEscapes(stringCrudo.substring(1, stringCrudo.length() - 1));
+        String valor = VisitorUtils.procesarEscapes(stringCrudo.substring(1, stringCrudo.length() - 1));
         return new Primitivo(valor, TipoDato.CADENA, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
     }
 
     @Override
     public Object visitExprCaracter(LenguajeYParser.ExprCaracterContext ctx) {
         String crudo = ctx.getText();
-        String valor = procesarEscapes(crudo.substring(1, crudo.length() - 1));
+        String valor = VisitorUtils.procesarEscapes(crudo.substring(1, crudo.length() - 1));
         return new Primitivo(valor, TipoDato.CARACTER, ctx.getStart().getLine(), ctx.getStart().getCharPositionInLine());
-    }
-
-    private String procesarEscapes(String texto) {
-        StringBuilder sb = new StringBuilder(texto.length());
-        for (int i = 0; i < texto.length(); i++) {
-            char c = texto.charAt(i);
-            if (c == '\\' && i + 1 < texto.length()) {
-                char sig = texto.charAt(++i);
-                switch (sig) {
-                    case 'n': sb.append('\n'); break;
-                    case 't': sb.append('\t'); break;
-                    case 'r': sb.append('\r'); break;
-                    case '"': sb.append('"'); break;
-                    case '\'': sb.append('\''); break;
-                    case '\\': sb.append('\\'); break;
-                    case '0': sb.append('\0'); break;
-                    default: sb.append(sig); break;
-                }
-            } else {
-                sb.append(c);
-            }
-        }
-        return sb.toString();
     }
 
     @Override

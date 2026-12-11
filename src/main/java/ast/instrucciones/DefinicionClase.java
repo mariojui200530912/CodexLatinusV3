@@ -78,6 +78,7 @@ public class DefinicionClase extends Instruccion {
 
                 if (attr.esArreglo) {
                     simAttr.dimensionesArreglo.add(1);
+                    semantico.TablaTipos.getInstancia().registrarTipoArreglo(tipoString, 1);
                 }
 
                 simAttr.direccionMemoria = offsetAtributos++;
@@ -143,6 +144,7 @@ public class DefinicionClase extends Instruccion {
         simClase.vTableFirmas = vTableFirmas;
         simClase.vTableEtiquetasC3D = vTableEtiquetasC3D;
         entornoGlobal.insertar(simClase);
+        semantico.TablaTipos.getInstancia().registrarTipoUsuario(simClase);
 
         return null;
     }

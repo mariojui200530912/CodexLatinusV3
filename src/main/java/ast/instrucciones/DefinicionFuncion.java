@@ -61,7 +61,8 @@ public class DefinicionFuncion extends Instruccion {
                 Simbolo simParam = new Simbolo(param.id, tipoParamStr, "Variable");
 
                 if (param.esArreglo) {
-                    simParam.dimensionesArreglo.add(1); // O el valor que corresponda
+                    simParam.dimensionesArreglo.add(1);
+                    semantico.TablaTipos.getInstancia().registrarTipoArreglo(tipoParamStr, 1);
                 }
 
                 // Le asignamos su posicion en el Stack a este parametro y guardamos en la tabla
