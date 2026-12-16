@@ -24,7 +24,10 @@ public class OperacionBinaria3D extends Cuarteta {
     @Override
     public String generarCodigo() {
         if ("%".equals(operador)) {
-            return destino.obtenerValor() + " = (int)" + izq.obtenerValor() + " % (int)" + der.obtenerValor() + ";\n";
+            return destino.obtenerValor() + " = (float)((int)" + izq.obtenerValor() + " % (int)" + der.obtenerValor() + ");\n";
+        }
+        if ("/".equals(operador) && !esFlotante) {
+            return destino.obtenerValor() + " = (float)((int)" + izq.obtenerValor() + " / (int)" + der.obtenerValor() + ");\n";
         }
         return destino.obtenerValor() + " = " + izq.obtenerValor() + " " + operador + " " + der.obtenerValor() + ";\n";
     }

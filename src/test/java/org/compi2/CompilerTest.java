@@ -798,10 +798,12 @@ public class CompilerTest {
                 || !riscv.contains("jal __rt_append_float") || !riscv.contains("jal __rt_append_bool")) {
             throw new RuntimeException("Faltan llamadas a rutinas __rt_append_* en RISC-V.");
         }
-        if (!c3d.contains("void __print_str(int idx)") || !c3d.contains("__append_int")
-                || !c3d.contains("__append_float") || !c3d.contains("__append_bool")
+        if (c3d.contains("void __print_str") || c3d.contains("__append_") || c3d.contains("__read_str")
+                || !c3d.contains("while ((int)Heap[__idx] != -1)")
+                || !c3d.contains("sprintf(__b, \"%d\"") || !c3d.contains("sprintf(__b, \"%.2f\"")
+                || !c3d.contains("? \"true\" : \"false\"")
                 || c3d.contains("printf(\"%s\"")) {
-            throw new RuntimeException("El código C3D generado no usa los helpers válidos en C.");
+            throw new RuntimeException("El código C3D generado no usa las expansiones inline válidas en C.");
         }
 
         // 3. Verificar offsets > 2047 en Temporales (t600 -> offset 2400)

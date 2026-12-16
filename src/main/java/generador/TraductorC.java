@@ -41,8 +41,6 @@ public class TraductorC {
             sb.append(";\n\n");
         }
 
-        emitirRutinasRuntime(sb);
-
         // Identificar límites de cada función (DefinicionEtiqueta3D seguida de GuardarReturnAddress)
         List<Integer> iniciosFunciones = new ArrayList<>();
         List<String> nombresFunciones = new ArrayList<>();
@@ -59,7 +57,7 @@ public class TraductorC {
         if (!nombresFunciones.isEmpty()) {
             sb.append("/* ========== PROTOTIPOS ========== */\n");
             for (String nombre : nombresFunciones) {
-                sb.append("void ").append(nombre).append("();\n");
+                sb.append("void fn_").append(nombre).append("();\n");
             }
             sb.append("\n");
         }
@@ -71,7 +69,7 @@ public class TraductorC {
             int fin = (f + 1 < iniciosFunciones.size()) ? iniciosFunciones.get(f + 1) : codigoFunciones.size();
             String nombre = nombresFunciones.get(f);
 
-            sb.append("void ").append(nombre).append("() {\n");
+            sb.append("void fn_").append(nombre).append("() {\n");
             for (int i = inicio + 1; i < fin; i++) {
                 Cuarteta c = codigoFunciones.get(i);
                 if (c instanceof GuardarReturnAddress) continue;
@@ -91,35 +89,5 @@ public class TraductorC {
         sb.append("}\n");
 
         return sb.toString();
-    }
-
-    private void emitirRutinasRuntime(StringBuilder sb) {
-        sb.append("void __print_str(int idx) {\n");
-        sb.append("\twhile ((int)Heap[idx] != -1) { printf(\"%c\", (char)(int)Heap[idx]); idx++; }\n");
-        sb.append("}\n");
-        sb.append("void __append_char(int c) { Heap[H++] = (float)c; }\n");
-        sb.append("void __append_str(int idx) {\n");
-        sb.append("\twhile ((int)Heap[idx] != -1) { Heap[H++] = Heap[idx++]; }\n");
-        sb.append("}\n");
-        sb.append("void __append_int(int val) {\n");
-        sb.append("\tchar buf[32]; int n = sprintf(buf, \"%d\", val);\n");
-        sb.append("\tfor (int i = 0; i < n; i++) Heap[H++] = (float)(unsigned char)buf[i];\n");
-        sb.append("}\n");
-        sb.append("void __append_float(float val) {\n");
-        sb.append("\tchar buf[64]; int n = sprintf(buf, \"%.2f\", val);\n");
-        sb.append("\tfor (int i = 0; i < n; i++) Heap[H++] = (float)(unsigned char)buf[i];\n");
-        sb.append("}\n");
-        sb.append("void __append_bool(int b) {\n");
-        sb.append("\tconst char* s = b ? \"true\" : \"false\";\n");
-        sb.append("\tfor (int i = 0; s[i] != '\\0'; i++) Heap[H++] = (float)(unsigned char)s[i];\n");
-        sb.append("}\n");
-        sb.append("int __read_str() {\n");
-        sb.append("\tchar buf[256]; int start = H;\n");
-        sb.append("\tif (scanf(\" %255[^\\r\\n]\", buf) == 1) {\n");
-        sb.append("\t\tfor (int i = 0; buf[i] != '\\0'; i++) Heap[H++] = (float)(unsigned char)buf[i];\n");
-        sb.append("\t}\n");
-        sb.append("\tHeap[H++] = -1;\n");
-        sb.append("\treturn start;\n");
-        sb.append("}\n\n");
     }
 }

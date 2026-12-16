@@ -109,6 +109,20 @@ public class EjecutorCodigo {
                 return ruta;
             }
         }
+
+        // Detectar MinGW incluido con CLion (C:\Program Files\JetBrains\CLion*\bin\mingw\bin\gcc.exe)
+        File jetbrainsDir = new File("C:\\Program Files\\JetBrains");
+        if (jetbrainsDir.isDirectory()) {
+            File[] carpetas = jetbrainsDir.listFiles((d, name) -> name.toLowerCase().startsWith("clion"));
+            if (carpetas != null) {
+                for (File clion : carpetas) {
+                    File gccClion = new File(clion, "bin\\mingw\\bin\\gcc.exe");
+                    if (gccClion.isFile()) {
+                        return gccClion.getAbsolutePath();
+                    }
+                }
+            }
+        }
         return null;
     }
 
@@ -179,10 +193,12 @@ public class EjecutorCodigo {
                 String nombreBase = archivoC.getName().replaceAll("\\.c$", "");
                 File ejecutable = new File(archivoC.getParentFile(), nombreBase + (esWindows ? ".exe" : ".out"));
 
+                File dirBinCompilador = resolverDirBinCompilador(compilador);
                 onOutput.accept("=== COMPILANDO CÓDIGO C (" + compilador + ") ===\n");
                 int codigoCompilacion = ejecutarNoInteractivo(
                         List.of(compilador, archivoC.getAbsolutePath(), "-o", ejecutable.getAbsolutePath()),
                         archivoC.getParentFile(),
+                        dirBinCompilador,
                         onOutput
                 );
 
@@ -197,6 +213,7 @@ public class EjecutorCodigo {
                 int codigoEjecucion = ejecutarInteractivo(
                         List.of(ejecutable.getAbsolutePath()),
                         archivoC.getParentFile(),
+                        dirBinCompilador,
                         onOutput
                 );
                 onOutput.accept("\n--- Ejecución C finalizada (código: " + codigoEjecucion + ") ---\n");
@@ -236,6 +253,7 @@ public class EjecutorCodigo {
                 int codigo = ejecutarInteractivo(
                         List.of(javaBin, "-jar", rarsJar.getAbsolutePath(), "nc", "sm", archivoS.getAbsolutePath()),
                         archivoS.getParentFile(),
+                        null,
                         onOutput
                 );
                 onOutput.accept("\n--- Ejecución RISC-V finalizada (código: " + codigo + ") ---\n");
@@ -274,11 +292,41 @@ public class EjecutorCodigo {
         }
     }
 
-    private int ejecutarNoInteractivo(List<String> comando, File directorio, Consumer<String> onOutput) throws Exception {
+    private File resolverDirBinCompilador(String compilador) {
+        if (compilador == null || compilador.isEmpty()) return null;
+        File f = new File(compilador);
+        File padre = f.getParentFile();
+        return (padre != null && padre.isDirectory()) ? padre : null;
+    }
+
+    /**
+     * Antepone la carpeta bin del compilador (ej. ...\mingw\bin) al PATH del proceso hijo.
+     * En Windows esto es indispensable para que cc1.exe / ld.exe y el .exe compilado encuentren
+     * las DLLs de MinGW (libwinpthread-1.dll, libgmp, etc.) cuando MinGW no está en el PATH global.
+     */
+    private void agregarAlPath(ProcessBuilder pb, File dirExtra) {
+        if (dirExtra == null || !dirExtra.isDirectory()) return;
+        java.util.Map<String, String> env = pb.environment();
+        String clavePath = "PATH";
+        for (String k : env.keySet()) {
+            if ("PATH".equalsIgnoreCase(k)) {
+                clavePath = k;
+                break;
+            }
+        }
+        String actual = env.getOrDefault(clavePath, "");
+        String rutaExtra = dirExtra.getAbsolutePath();
+        if (!actual.toLowerCase().contains(rutaExtra.toLowerCase())) {
+            env.put(clavePath, actual.isEmpty() ? rutaExtra : (rutaExtra + File.pathSeparator + actual));
+        }
+    }
+
+    private int ejecutarNoInteractivo(List<String> comando, File directorio, File dirExtraPath, Consumer<String> onOutput) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(comando);
         if (directorio != null && directorio.isDirectory()) {
             pb.directory(directorio);
         }
+        agregarAlPath(pb, dirExtraPath);
         pb.redirectErrorStream(true);
 
         Process proceso = pb.start();
@@ -294,15 +342,16 @@ public class EjecutorCodigo {
             lector.join(500);
             return -1;
         }
-        lector.join(1000);
+        lector.join(2000);
         return proceso.exitValue();
     }
 
-    private int ejecutarInteractivo(List<String> comando, File directorio, Consumer<String> onOutput) throws Exception {
+    private int ejecutarInteractivo(List<String> comando, File directorio, File dirExtraPath, Consumer<String> onOutput) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(comando);
         if (directorio != null && directorio.isDirectory()) {
             pb.directory(directorio);
         }
+        agregarAlPath(pb, dirExtraPath);
         pb.redirectErrorStream(true);
 
         Process proceso = pb.start();
@@ -312,7 +361,7 @@ public class EjecutorCodigo {
         Thread lector = iniciarLectorStream(proceso.getInputStream(), onOutput);
 
         int exitCode = proceso.waitFor();
-        lector.join(1000);
+        lector.join(2000);
         return exitCode;
     }
 

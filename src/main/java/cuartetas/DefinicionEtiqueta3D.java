@@ -11,7 +11,7 @@ public class DefinicionEtiqueta3D extends Cuarteta {
 
     @Override
     public String generarCodigo() {
-        return etiqueta + ":\n";
+        return etiqueta + ":;\n";
     }
 
     @Override

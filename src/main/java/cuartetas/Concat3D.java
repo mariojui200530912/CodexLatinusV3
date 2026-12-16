@@ -24,19 +24,28 @@ public class Concat3D extends Cuarteta {
     @Override
     public String generarCodigo() {
         return "{ int __c = H; "
-                + llamadaAppendC(tipoIzq, izq.obtenerValor()) + "; "
-                + llamadaAppendC(tipoDer, der.obtenerValor()) + "; "
+                + bloqueAppendC(tipoIzq, izq.obtenerValor()) + " "
+                + bloqueAppendC(tipoDer, der.obtenerValor()) + " "
                 + "Heap[H++] = -1; "
                 + destino.obtenerValor() + " = (float)__c; }\n";
     }
 
-    private String llamadaAppendC(String tipo, String val) {
+    private String bloqueAppendC(String tipo, String val) {
         switch (tipo) {
-            case "ENTERO":   return "__append_int((int)" + val + ")";
-            case "DECIMAL":  return "__append_float((float)" + val + ")";
-            case "CARACTER": return "__append_char((int)" + val + ")";
-            case "BOOLEANO": return "__append_bool((int)" + val + ")";
-            default:         return "__append_str((int)" + val + ")";
+            case "ENTERO":
+                return "{ char __b[32]; int __i, __n = sprintf(__b, \"%d\", (int)" + val
+                        + "); for (__i = 0; __i < __n; __i++) Heap[H++] = (float)(unsigned char)__b[__i]; }";
+            case "DECIMAL":
+                return "{ char __b[64]; int __i, __n = sprintf(__b, \"%.2f\", (float)" + val
+                        + "); for (__i = 0; __i < __n; __i++) Heap[H++] = (float)(unsigned char)__b[__i]; }";
+            case "CARACTER":
+                return "Heap[H++] = (float)(int)" + val + ";";
+            case "BOOLEANO":
+                return "{ const char* __s = ((int)" + val
+                        + ") ? \"true\" : \"false\"; int __i; for (__i = 0; __s[__i] != '\\0'; __i++) Heap[H++] = (float)(unsigned char)__s[__i]; }";
+            default:
+                return "{ int __idx = (int)" + val
+                        + "; while ((int)Heap[__idx] != -1) { Heap[H++] = Heap[__idx++]; } }";
         }
     }
 

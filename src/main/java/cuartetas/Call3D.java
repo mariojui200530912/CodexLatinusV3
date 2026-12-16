@@ -11,7 +11,7 @@ public class Call3D extends Cuarteta {
 
     @Override
     public String generarCodigo() {
-        return nombreFuncion + "();\n";
+        return "fn_" + nombreFuncion + "();\n";
     }
 
     @Override

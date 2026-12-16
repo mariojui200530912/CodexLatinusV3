@@ -19,7 +19,7 @@ public class Casteo3D extends Cuarteta {
         String casteoC = "";
         if (tipoDestino.equals("ENTERO")) casteoC = "(int)";
         else if (tipoDestino.equals("DECIMAL")) casteoC = "(float)";
-        else if (tipoDestino.equals("CARACTER")) casteoC = "(char)";
+        else if (tipoDestino.equals("CARACTER")) casteoC = "(unsigned char)(int)";
 
         return destino.obtenerValor() + " = " + casteoC + " " + origen.obtenerValor() + ";\n";
     }

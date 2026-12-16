@@ -39,7 +39,7 @@ public class Call3DPolimorfica extends Cuarteta {
                 sb.append(primero ? "if (" : " else if (")
                         .append("(int)").append(idClaseRuntime.obtenerValor())
                         .append(" == ").append(hashEsperado)
-                        .append(") { ").append(etiquetaMetodo).append("(); }");
+                        .append(") { fn_").append(etiquetaMetodo).append("(); }");
                 primero = false;
             }
         }

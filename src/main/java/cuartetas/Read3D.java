@@ -22,7 +22,7 @@ public class Read3D extends Cuarteta {
             case "c":
                 return "{ char __in = 0; scanf(\" %c\", &__in); " + dest + " = (float)(unsigned char)__in; }\n";
             case "s":
-                return dest + " = (float)__read_str();\n";
+                return "{ char __buf[256]; int __i, __start = H; if (scanf(\" %255[^\\r\\n]\", __buf) == 1) { for (__i = 0; __buf[__i] != '\\0'; __i++) Heap[H++] = (float)(unsigned char)__buf[__i]; } Heap[H++] = -1; " + dest + " = (float)__start; }\n";
             case "i":
             default:
                 return "{ int __in = 0; scanf(\"%d\", &__in); " + dest + " = (float)__in; }\n";

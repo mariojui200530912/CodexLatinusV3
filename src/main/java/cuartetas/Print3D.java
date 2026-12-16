@@ -20,7 +20,7 @@ public class Print3D extends Cuarteta {
             case "c":
                 return "printf(\"%c\", (char)(int)" + val + ");\n";
             case "s":
-                return "__print_str((int)" + val + ");\n";
+                return "{ int __idx = (int)" + val + "; while ((int)Heap[__idx] != -1) { printf(\"%c\", (char)(int)Heap[__idx]); __idx++; } }\n";
             case "i":
             default:
                 return "printf(\"%d\", (int)" + val + ");\n";
