@@ -177,13 +177,34 @@ public class InstanciaObjeto extends Expresion {
                             }
                         }
 
-                        ResultadoC3D resVal = (ResultadoC3D) exprValor.generar(entorno);
+                        String archivoPrevio = GestorErrores.getInstancia().getArchivoActual();
+                        if (declAttr.archivoOrigen != null) {
+                            GestorErrores.getInstancia().setArchivoActual(declAttr.archivoOrigen);
+                        }
+                        ResultadoC3D resVal;
+                        try {
+                            resVal = (ResultadoC3D) exprValor.generar(entorno);
+                        } finally {
+                            GestorErrores.getInstancia().setArchivoActual(archivoPrevio);
+                        }
                         if (resVal != null && resVal.tipo != TipoDato.ERROR) {
+                            if (!ValidadorTipos.validarCompatibilidadCompleta(
+                                    entorno, declAttr.tipo, declAttr.tipoObjeto, declAttr.esArreglo, resVal,
+                                    "en inicialización del atributo '" + declAttr.idVariable + "' de '" + def.nombreClase + "'",
+                                    declAttr.linea, declAttr.columna)) {
+                                continue;
+                            }
+                            Operando3D valorFinal = resVal.valorC3D;
+                            if (!declAttr.esArreglo && declAttr.tipo == TipoDato.DECIMAL && resVal.tipo != TipoDato.DECIMAL) {
+                                AccesoTemporal tConv = new AccesoTemporal(gen.generarTemporal());
+                                gen.agregarCuarteta(new Casteo3D(tConv, valorFinal, "DECIMAL"));
+                                valorFinal = tConv;
+                            }
                             AccesoTemporal t_pos = new AccesoTemporal(gen.generarTemporal());
                             gen.agregarCuarteta(new OperacionBinaria3D(
                                     t_pos, t_ref, "+", new Literal3D(String.valueOf(simAttr.direccionMemoria))
                             ));
-                            gen.agregarCuarteta(new SetHeap3D(t_pos, resVal.valorC3D));
+                            gen.agregarCuarteta(new SetHeap3D(t_pos, valorFinal));
                         }
                     }
                 }

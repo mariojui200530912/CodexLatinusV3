@@ -43,7 +43,22 @@ public class InstanciaArreglo extends Expresion {
         List<ResultadoC3D> resDimensiones = new java.util.ArrayList<>();
         for (Expresion dim : dimensiones) {
             ResultadoC3D resDim = (ResultadoC3D) dim.generar(entorno);
-            if (resDim == null || resDim.tipo != TipoDato.ENTERO) return new ResultadoC3D(null, TipoDato.ERROR);
+            if (resDim == null || resDim.tipo == TipoDato.ERROR) return new ResultadoC3D(null, TipoDato.ERROR);
+            if (resDim.tipo != TipoDato.ENTERO) {
+                errores.GestorErrores.getInstancia().agregarError(
+                        errores.TipoError.SEMANTICO, "El tamaño de la dimensión del arreglo debe ser ENTERO.", linea, columna
+                );
+                return new ResultadoC3D(null, TipoDato.ERROR);
+            }
+            Integer tamConst = AccesoArreglo.extraerConstanteEntera(dim);
+            if (tamConst != null && tamConst <= 0) {
+                errores.GestorErrores.getInstancia().agregarError(
+                        errores.TipoError.SEMANTICO,
+                        "El tamaño de la dimensión del arreglo debe ser mayor que 0 (se encontró: " + tamConst + ").",
+                        linea, columna
+                );
+                return new ResultadoC3D(null, TipoDato.ERROR);
+            }
             resDimensiones.add(resDim);
             gen.agregarCuarteta(new OperacionBinaria3D(t_tamanoTotal, t_tamanoTotal, "*", resDim.valorC3D));
         }

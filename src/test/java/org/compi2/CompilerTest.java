@@ -18,6 +18,7 @@ import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import semantico.TablaSimbolos;
 
+import java.io.File;
 import java.util.List;
 
 public class CompilerTest {
@@ -727,6 +728,20 @@ public class CompilerTest {
                     .traducir(GeneradorC3D.getInstancia().getCuartetas());
             if (!riscv.contains("jal Avestruz_rugir") || !riscv.contains("jal Criatura_rugir")) {
                 throw new RuntimeException("Despacho polimórfico incompleto tras resolución transitiva.");
+            }
+
+            // Validar error semántico cuando el package no coincide con la ubicación del archivo
+            java.nio.file.Files.writeString(dirAves.resolve("MalaUbicacion.z"),
+                    "package otro.paquete;\npublic class MalaUbicacion { public int x; }\n");
+            File archivoMainErr = raiz.resolve("MainPkgErr.pig").toFile();
+            java.nio.file.Files.writeString(archivoMainErr.toPath(),
+                    "import aves.MalaUbicacion.z\nVARIABILES>\nMAIOR>\nFINIS;\n");
+            GestorErrores.getInstancia().limpiarErrores();
+            semantico.ResolutorModulos.resolverProyecto(archivoMainErr, raiz.toFile(), null);
+            boolean reportoPaquete = GestorErrores.getInstancia().getListaErrores().stream()
+                    .anyMatch(e -> e.getDescripcion().contains("no coincide con la ubicación"));
+            if (!reportoPaquete) {
+                throw new RuntimeException("Se esperaba error semántico por paquete distinto a la ubicación del archivo.");
             }
         } finally {
             // Limpiar carpeta temporal

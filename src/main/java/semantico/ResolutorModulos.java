@@ -25,9 +25,7 @@ import java.util.function.Consumer;
 
 public class ResolutorModulos {
 
-    /**
-     * Parsea un archivo (.pig, .z o .y) conectando los error listeners ANTES de invocar al parser.
-     */
+    // Parsea un archivo (.pig, .z o .y) conectando los error listeners ANTES de invocar al parser.
     @SuppressWarnings("unchecked")
     public static List<Instruccion> parsearArchivo(File archivo) {
         try {
@@ -90,10 +88,7 @@ public class ResolutorModulos {
         }
     }
 
-    /**
-     * Resuelve todas las dependencias (directas, transitivas entre .z y comodines .*)
-     * partiendo del archivo principal (.pig) y ordena las clases topológicamente por herencia.
-     */
+    // Resuelve todas las dependencias (directas, transitivas entre .z y comodines .*) parte de .pig ordena por herencia
     public static List<Instruccion> resolverProyecto(File archivoPrincipal, File directorioRaiz, Consumer<String> logger) {
         List<Instruccion> astPrincipal = parsearArchivo(archivoPrincipal);
         if (astPrincipal == null) {
@@ -115,8 +110,9 @@ public class ResolutorModulos {
 
             astDependencias.addAll(astDep);
 
-            // Resolver importaciones transitivas (.z -> .z y .*) y clases padre del mismo paquete
+            // Resuelve importaciones transitivas (.z -> .z y .*) y clases padre del mismo paquete
             if (archivoDep.getName().toLowerCase().endsWith(".z")) {
+                validarPaqueteContraUbicacion(astDep, archivoDep, directorioRaiz, archivoPrincipal.getParentFile());
                 encolarImportaciones(astDep, archivoDep, directorioRaiz, archivosProcesados, colaPendientes, logger);
                 encolarPadresMismoPaquete(astDep, archivoDep, archivosProcesados, colaPendientes, logger);
             }
@@ -157,7 +153,7 @@ public class ResolutorModulos {
             ImportarArchivo imp = (ImportarArchivo) inst;
             String ruta = imp.rutaRelativa;
 
-            // Caso 1: Importación con comodín (ej. animales/*)
+            // Importación con comodín
             if (ruta.endsWith(File.separator + "*") || ruta.endsWith("/*")) {
                 String dirRel = ruta.substring(0, ruta.length() - 2);
                 File carpeta = resolverArchivoODirectorio(directorioRaiz, archivoOrigen.getParentFile(), dirRel);
@@ -180,7 +176,7 @@ public class ResolutorModulos {
                 continue;
             }
 
-            // Validar regla Proyecto 2: archivos .z solo pueden importar otros .z
+            // archivos .z solo pueden importar otros .z
             if (origenEsZ && !ruta.toLowerCase().endsWith(".z")) {
                 GestorErrores.getInstancia().agregarError(
                         TipoError.SEMANTICO,
@@ -251,6 +247,58 @@ public class ResolutorModulos {
         }
     }
 
+    // Valida que el 'package' declarado en un archivo .z coincida con su ubicación
+    private static void validarPaqueteContraUbicacion(List<Instruccion> astDep, File archivoDep,
+                                                      File directorioRaiz, File carpetaPrincipal) {
+        DefinicionClase primeraClase = null;
+        for (Instruccion inst : astDep) {
+            if (inst instanceof DefinicionClase) {
+                primeraClase = (DefinicionClase) inst;
+                break;
+            }
+        }
+        if (primeraClase == null || primeraClase.paquete == null || primeraClase.paquete.isEmpty()) {
+            return;
+        }
+
+        String paqDeclarado = primeraClase.paquete;
+        File carpetaArchivo = archivoDep.getParentFile();
+        String paqDesdeRaiz = calcularPaqueteRelativo(directorioRaiz, carpetaArchivo);
+        String paqDesdePrincipal = calcularPaqueteRelativo(carpetaPrincipal, carpetaArchivo);
+
+        boolean coincideRaiz = paqDeclarado.equals(paqDesdeRaiz);
+        boolean coincidePrincipal = paqDeclarado.equals(paqDesdePrincipal);
+        if (!coincideRaiz && !coincidePrincipal) {
+            String esperado = (paqDesdePrincipal != null) ? paqDesdePrincipal : paqDesdeRaiz;
+            String esperadoTexto = (esperado == null || esperado.isEmpty())
+                    ? "(raíz / sin paquete)"
+                    : "'" + esperado + "'";
+            GestorErrores.getInstancia().agregarError(
+                    TipoError.SEMANTICO,
+                    "El paquete declarado '" + paqDeclarado + "' no coincide con la ubicación del archivo '"
+                            + archivoDep.getName() + "' en el árbol de trabajo (se esperaba: " + esperadoTexto + ").",
+                    primeraClase.linea, primeraClase.columna, archivoDep.getName()
+            );
+        }
+    }
+
+    private static String calcularPaqueteRelativo(File base, File carpetaArchivo) {
+        if (base == null || carpetaArchivo == null) return null;
+        try {
+            java.nio.file.Path pathBase = base.getCanonicalFile().toPath().normalize();
+            java.nio.file.Path pathCarpeta = carpetaArchivo.getCanonicalFile().toPath().normalize();
+            if (!pathCarpeta.startsWith(pathBase)) {
+                return null;
+            }
+            java.nio.file.Path rel = pathBase.relativize(pathCarpeta);
+            String texto = rel.toString();
+            if (texto.isEmpty()) return "";
+            return texto.replace(File.separatorChar, '.').replace('/', '.').replace('\\', '.');
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     private static String obtenerRutaCanonica(File archivo) {
         try {
             return archivo.getCanonicalPath();
@@ -259,10 +307,8 @@ public class ResolutorModulos {
         }
     }
 
-    /**
-     * Ordena las clases para que toda superclase se registre antes que sus subclases.
-     * Detecta herencia circular reportando error semántico.
-     */
+    // Ordena las clases para que toda superclase se registre antes que sus subclases. Detecta herencia circular reportando error semántico.
+    
     public static List<DefinicionClase> ordenarClasesPorHerencia(List<DefinicionClase> clases) {
         Map<String, DefinicionClase> porNombre = new LinkedHashMap<>();
         for (DefinicionClase c : clases) {
@@ -287,7 +333,8 @@ public class ResolutorModulos {
             GestorErrores.getInstancia().agregarError(
                     TipoError.SEMANTICO,
                     "Herencia circular detectada que involucra a la clase '" + clase.nombreClase + "'.",
-                    clase.linea, clase.columna
+                    clase.linea, clase.columna,
+                    (clase.archivoOrigen != null) ? clase.archivoOrigen : GestorErrores.getInstancia().getArchivoActual()
             );
             return;
         }

@@ -137,21 +137,37 @@ public class PigLatinCustomVisitor extends PigLatinBaseVisitor<Object> {
         TipoDato tipo = ValidadorTipos.parsearTipo(tipoStr);
         String tipoObj = (tipo == TipoDato.OBJETO) ? tipoStr : null;
 
+        List<Expresion> dimensiones = new ArrayList<>();
+        for (PigLatinParser.ExpresionContext dimCtx : ctx.expresion()) {
+            dimensiones.add((Expresion) visit(dimCtx));
+        }
+
         Expresion valor;
         if (ctx.LLAVE_A() != null) {
             List<Expresion> elementos = new ArrayList<>();
             if (ctx.argumentos() != null) elementos = (List<Expresion>) visit(ctx.argumentos());
             valor = new ArregloLiteral(elementos, linea, col);
         } else {
-            List<Expresion> dimensiones = new ArrayList<>();
-            for (PigLatinParser.ExpresionContext dimCtx : ctx.expresion()) {
-                dimensiones.add((Expresion) visit(dimCtx));
-            }
             valor = new InstanciaArreglo(tipo, tipoObj, dimensiones, linea, col);
         }
 
         Declaracion decl = new Declaracion(id, tipo, tipoObj, valor, linea, col);
         decl.esArreglo = true;
+        if (!dimensiones.isEmpty()) {
+            List<Integer> tams = new ArrayList<>();
+            for (Expresion d : dimensiones) {
+                if (d instanceof Primitivo && ((Primitivo) d).tipo == TipoDato.ENTERO && ((Primitivo) d).valor instanceof Integer) {
+                    tams.add((Integer) ((Primitivo) d).valor);
+                } else if (d instanceof OperacionUnaria && "-".equals(((OperacionUnaria) d).operador)
+                        && ((OperacionUnaria) d).expr instanceof Primitivo
+                        && ((Primitivo) ((OperacionUnaria) d).expr).valor instanceof Integer) {
+                    tams.add(-((Integer) ((Primitivo) ((OperacionUnaria) d).expr).valor));
+                } else {
+                    tams.add(-1);
+                }
+            }
+            decl.tamanosDimensiones = tams;
+        }
         return decl;
     }
 

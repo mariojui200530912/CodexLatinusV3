@@ -62,6 +62,29 @@ public class TablaSimbolos {
         return tabla.get(id);
     }
 
+    /**
+     * Verifica si ya existe una variable local o parámetro con el mismo nombre en este bloque o en algún bloque padre dentro del mismo metodo, funcion o main.
+     * Se detiene en el límite de la función/metodo para permitir sombrear atributos de clase
+     */
+    public boolean existeVariableLocalEnAmbito(String id) {
+        TablaSimbolos cursor = this;
+        while (cursor != null) {
+            if (cursor.nombreEntorno != null && cursor.nombreEntorno.startsWith("Clase_")) {
+                break;
+            }
+            Simbolo existente = cursor.tabla.get(id);
+            if (existente != null && "Variable".equals(existente.categoria)) {
+                return true;
+            }
+            if (cursor.nombreEntorno != null &&
+                    (cursor.nombreEntorno.startsWith("Metodo_") || cursor.nombreEntorno.startsWith("Funcion_"))) {
+                break;
+            }
+            cursor = cursor.padre;
+        }
+        return false;
+    }
+
     // Busqueda de clase ignorando sombras de constructores/metodos
     public Simbolo buscarClase(String nombreClase) {
         TablaSimbolos actual = this;

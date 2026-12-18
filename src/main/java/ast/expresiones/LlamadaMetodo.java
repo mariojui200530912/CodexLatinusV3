@@ -142,11 +142,15 @@ public class LlamadaMetodo extends Expresion {
         ));
         gen.agregarCuarteta(new Asignacion3D(new cuartetas.PunteroGlobal3D("P"), t_regresarP));
 
-        // Capturar valor de retorno
+        // Capturar valor de retorno (recalculando P + offset para no depender de t_nuevoP en recursividad)
         TipoDato tipoRetorno = ValidadorTipos.parsearTipo(simMetodo.tipo);
         if (tipoRetorno != TipoDato.VOID) {
+            AccesoTemporal t_posRetorno = new AccesoTemporal(gen.generarTemporal());
+            gen.agregarCuarteta(new OperacionBinaria3D(
+                    t_posRetorno, new cuartetas.PunteroGlobal3D("P"), "+", new Literal3D(String.valueOf(entorno.offset))
+            ));
             AccesoTemporal t_valorRetorno = new AccesoTemporal(gen.generarTemporal());
-            gen.agregarCuarteta(new GetStack3D(t_valorRetorno, t_nuevoP));
+            gen.agregarCuarteta(new GetStack3D(t_valorRetorno, t_posRetorno));
 
             ResultadoC3D resFinal = new ResultadoC3D(t_valorRetorno, tipoRetorno);
             if (tipoRetorno == TipoDato.OBJETO) resFinal.tipoStringOriginal = simMetodo.tipo;

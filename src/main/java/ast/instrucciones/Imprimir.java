@@ -37,6 +37,13 @@ public class Imprimir extends Instruccion {
             return null; // Error ya reportado en la expresión
         }
 
+        if (res.esArreglo) {
+            GestorErrores.getInstancia().agregarError(
+                    TipoError.SEMANTICO, "No se puede imprimir un arreglo directamente (" + res.tipo + "[]).", linea, columna
+            );
+            return null;
+        }
+
         // Emitimos la cuarteta nativa según el tipo de dato
         switch (res.tipo) {
             case ENTERO:

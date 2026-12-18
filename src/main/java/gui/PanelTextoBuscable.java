@@ -18,10 +18,8 @@ import javafx.scene.layout.Region;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Envuelve un TextArea con una barra superior de búsqueda (con contador, Aa, anterior/siguiente)
- * y botón opcional de copiar todo el contenido.
- */
+//  Envuelve un TextArea con una barra superior de búsqueda y botón opcional de copiar.
+
 public class PanelTextoBuscable extends BorderPane {
 
     private final TextArea textArea;

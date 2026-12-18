@@ -13,11 +13,8 @@ import java.util.Map;
 
 public class ValidadorAcceso {
 
-    /**
-     * Construye una firma única válida para C3D y RISC-V a partir del nombre y parámetros.
-     * - Sin parámetros: "hablar"
-     * - Con parámetros: "sumar__ENTERO_ENTERO", "procesar__ENTERO_ARR"
-     */
+    //Construye firma unica para C3D y RISC-V a partir del nombre y parámetros. - Sin parámetros: "hablar" - Con parámetros: "sumar__ENTERO_ENTERO", "procesar__ENTERO_ARR"
+
     public static String construirFirmaMetodo(String idMetodo, List<DefinicionFuncion.ParametroFormal> parametros) {
         if (parametros == null || parametros.isEmpty()) {
             return idMetodo;
@@ -48,9 +45,8 @@ public class ValidadorAcceso {
         return false;
     }
 
-    /**
-     * Obtiene el nombre de la clase desde donde se está ejecutando el código actual (null si es .pig o .y).
-     */
+    // Obtiene el nombre de la clase desde donde se está ejecutando el código actual (null si es .pig o .y).
+
     public static String obtenerClaseActual(TablaSimbolos entorno) {
         if (entorno == null) return null;
         Simbolo simThis = entorno.buscar("this");
@@ -74,9 +70,8 @@ public class ValidadorAcceso {
         return simC.paquete;
     }
 
-    /**
-     * Valida visibilidad (public, protected, default, private) para atributos, métodos y constructores.
-     */
+    // Valida visibilidad (public, protected, default, private) para atributos, métodos y constructores.
+
     public static boolean puedeAccederMiembro(TablaSimbolos entorno, Simbolo miembro, String tipoMiembro, int linea, int columna) {
         if (miembro == null) return false;
 
@@ -120,8 +115,7 @@ public class ValidadorAcceso {
             reportarAccesoDenegado(tipoMiembro, miembro.id, clasePropietaria, "default (paquete)", claseLlamadora, linea, columna);
             return false;
         } else {
-            // Desde .pig / ámbito global: permitir si la clase no declara paquete (compatibilidad Proyecto 1),
-            // denegar si la clase pertenece a un package explícito.
+            // Desde .pig / ámbito global: permitir si la clase no declara paquete denegar si la clase pertenece a un package explícito.
             if (paqPropietario.isEmpty()) {
                 return true;
             }
@@ -141,10 +135,7 @@ public class ValidadorAcceso {
         );
     }
 
-    /**
-     * Busca todos los métodos o constructores candidatos con el mismo nombre (soportando sobrecarga y herencia).
-     * Los métodos sobrescritos en subclases reemplazan a los de igual firma en la superclase.
-     */
+    // Busca todos los metodos o constructores candidatos con el mismo nombre (soportando sobrecarga y herencia).
     public static List<Simbolo> obtenerCandidatosMetodo(TablaSimbolos entorno, String nombreClase, String idMetodo, boolean soloLocal) {
         GeneradorC3D gen = GeneradorC3D.getInstancia();
         Map<String, Simbolo> porFirma = new LinkedHashMap<>();
@@ -172,7 +163,7 @@ public class ValidadorAcceso {
     /**
      * Resuelve la sobrecarga más adecuada entre los candidatos:
      * 1. Coincidencia exacta de tipos.
-     * 2. Coincidencia compatible (promoción numérica, upcasting/polimorfismo, null).
+     * 2. Coincidencia compatible
      */
     public static Simbolo resolverSobrecarga(TablaSimbolos entorno, List<Simbolo> candidatos, List<ResultadoC3D> args) {
         if (candidatos == null || candidatos.isEmpty()) return null;

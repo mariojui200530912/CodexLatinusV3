@@ -6,12 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Tabla de Tipos del compilador.
- * Registra todos los tipos primitivos, especiales, clases (.z), estructuras (.y) y arreglos
- * utilizados durante la compilación, junto con su tamaño en memoria (words/bytes),
- * peso jerárquico, paquete y relación de herencia.
- */
+
 public class TablaTipos {
 
     public static class EntradaTipo {

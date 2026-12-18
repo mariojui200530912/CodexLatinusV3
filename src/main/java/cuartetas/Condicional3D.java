@@ -32,48 +32,59 @@ public class Condicional3D extends Cuarteta {
         traductor.cargarOperando(izq, "t0");
         traductor.cargarOperando(der, "t1");
 
+        // En RISC-V los saltos condicionales (B-type) solo alcanzan ±4096 bytes (±1024 instrucciones).
+        // Para evitar 'Branch target word address beyond 12-bit range' en programas grandes,
+        // emitimos un salto corto invertido sobre un salto incondicional 'j' (±1 MB).
+        String skipLabel = traductor.siguienteEtiquetaInterna("br_skip");
+
         if (esFlotante) {
             ensamblador.append("    fmv.w.x f0, t0\n");
             ensamblador.append("    fmv.w.x f1, t1\n");
+            String skipBranch = "beqz";
             switch (operador) {
                 case "==":
-                    ensamblador.append("    feq.s t2, f0, f1\n    bnez t2, ").append(etiqueta).append("\n");
+                    ensamblador.append("    feq.s t2, f0, f1\n");
                     break;
                 case "!=":
-                    ensamblador.append("    feq.s t2, f0, f1\n    beqz t2, ").append(etiqueta).append("\n");
+                    ensamblador.append("    feq.s t2, f0, f1\n");
+                    skipBranch = "bnez";
                     break;
                 case "<":
-                    ensamblador.append("    flt.s t2, f0, f1\n    bnez t2, ").append(etiqueta).append("\n");
+                    ensamblador.append("    flt.s t2, f0, f1\n");
                     break;
                 case "<=":
-                    ensamblador.append("    fle.s t2, f0, f1\n    bnez t2, ").append(etiqueta).append("\n");
+                    ensamblador.append("    fle.s t2, f0, f1\n");
                     break;
                 case ">":
-                    ensamblador.append("    flt.s t2, f1, f0\n    bnez t2, ").append(etiqueta).append("\n");
+                    ensamblador.append("    flt.s t2, f1, f0\n");
                     break;
                 case ">=":
-                    ensamblador.append("    fle.s t2, f1, f0\n    bnez t2, ").append(etiqueta).append("\n");
+                    ensamblador.append("    fle.s t2, f1, f0\n");
                     break;
                 default:
-                    ensamblador.append("    feq.s t2, f0, f1\n    bnez t2, ").append(etiqueta).append("\n");
+                    ensamblador.append("    feq.s t2, f0, f1\n");
                     break;
             }
+            ensamblador.append("    ").append(skipBranch).append(" t2, ").append(skipLabel).append("\n");
+            ensamblador.append("    j ").append(etiqueta).append("\n");
+            ensamblador.append(skipLabel).append(":\n");
             return;
         }
 
-        // Mapear el operador de C3D a la instrucción de salto condicional de RISC-V
-        String branchOp;
+        // Invertir condición para saltar solo 1 instrucción (siempre dentro de 12 bits)
+        String invertedBranch;
         switch (operador) {
-            case "==": branchOp = "beq"; break;
-            case "!=": branchOp = "bne"; break;
-            case "<":  branchOp = "blt"; break;
-            case ">":  branchOp = "bgt"; break;
-            case "<=": branchOp = "ble"; break;
-            case ">=": branchOp = "bge"; break;
-            default:   branchOp = "beq"; break;
+            case "==": invertedBranch = "bne"; break;
+            case "!=": invertedBranch = "beq"; break;
+            case "<":  invertedBranch = "bge"; break;
+            case ">":  invertedBranch = "ble"; break;
+            case "<=": invertedBranch = "bgt"; break;
+            case ">=": invertedBranch = "blt"; break;
+            default:   invertedBranch = "bne"; break;
         }
 
-        // Escribir la instrucción ensamblador usando t0 y t1
-        ensamblador.append("    ").append(branchOp).append(" t0, t1, ").append(etiqueta).append("\n");
+        ensamblador.append("    ").append(invertedBranch).append(" t0, t1, ").append(skipLabel).append("\n");
+        ensamblador.append("    j ").append(etiqueta).append("\n");
+        ensamblador.append(skipLabel).append(":\n");
     }
 }

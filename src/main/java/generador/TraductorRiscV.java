@@ -13,11 +13,16 @@ public class TraductorRiscV {
     private StringBuilder data;
     private StringBuilder text;
     private int cantidadTemporales;
+    private int contadorEtiquetasInternas = 0;
 
     public TraductorRiscV(int cantidadTemporales) {
         this.cantidadTemporales = cantidadTemporales;
         this.data = new StringBuilder();
         this.text = new StringBuilder();
+    }
+
+    public String siguienteEtiquetaInterna(String prefijo) {
+        return "__" + prefijo + "_" + (contadorEtiquetasInternas++);
     }
 
     public String traducir(List<Cuarteta> codigoC3D) {

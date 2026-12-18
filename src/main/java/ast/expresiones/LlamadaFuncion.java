@@ -47,6 +47,14 @@ public class LlamadaFuncion extends Expresion {
             for (Expresion arg : argumentos) {
                 ResultadoC3D resArg = (ResultadoC3D) arg.generar(entorno);
                 if (resArg == null || resArg.tipo == TipoDato.ERROR) continue;
+                if (resArg.esArreglo || resArg.tipo == TipoDato.OBJETO || resArg.tipo == TipoDato.VOID || resArg.tipo == TipoDato.NULO) {
+                    GestorErrores.getInstancia().agregarError(
+                            TipoError.SEMANTICO,
+                            "No se puede imprimir un valor de tipo '" + resArg.tipo + (resArg.esArreglo ? "[]" : "") + "'.",
+                            linea, columna
+                    );
+                    continue;
+                }
                 String formato = "i";
                 if (resArg.tipo == TipoDato.DECIMAL) {
                     formato = "f";
@@ -142,8 +150,13 @@ public class LlamadaFuncion extends Expresion {
 
         TipoDato tipoRetorno = ValidadorTipos.parsearTipo(simFuncion.tipo);
         if (tipoRetorno != TipoDato.VOID) {
+            // Recalcular la posición del slot 0 del marco llamado (seguro ante recursividad)
+            AccesoTemporal t_posRetorno = new AccesoTemporal(gen.generarTemporal());
+            gen.agregarCuarteta(new OperacionBinaria3D(
+                    t_posRetorno, new cuartetas.PunteroGlobal3D("P"), "+", new Literal3D(String.valueOf(entorno.offset))
+            ));
             AccesoTemporal t_valorRetorno = new AccesoTemporal(gen.generarTemporal());
-            gen.agregarCuarteta(new GetStack3D(t_valorRetorno, t_nuevoP));
+            gen.agregarCuarteta(new GetStack3D(t_valorRetorno, t_posRetorno));
 
             ResultadoC3D resFinal = new ResultadoC3D(t_valorRetorno, tipoRetorno);
             if (tipoRetorno == TipoDato.OBJETO) resFinal.tipoStringOriginal = simFuncion.tipo;

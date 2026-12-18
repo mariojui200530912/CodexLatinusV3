@@ -40,16 +40,47 @@ public class AccesoArreglo extends Expresion {
             return new ResultadoC3D(null, TipoDato.ERROR);
         }
 
+        List<Integer> dimsConocidas = obtenerDimensionesConocidas(entorno);
+
         // t_offset = 0
         AccesoTemporal t_offset = new AccesoTemporal(gen.generarTemporal());
         gen.agregarCuarteta(new Asignacion3D(t_offset, new Literal3D("0")));
 
         for (int i = 0; i < indices.size(); i++) {
-            ResultadoC3D resIndice = (ResultadoC3D) indices.get(i).generar(entorno);
+            Expresion exprIndice = indices.get(i);
+            ResultadoC3D resIndice = (ResultadoC3D) exprIndice.generar(entorno);
 
+            if (resIndice == null || resIndice.tipo == TipoDato.ERROR) {
+                return new ResultadoC3D(null, TipoDato.ERROR);
+            }
             if (resIndice.tipo != TipoDato.ENTERO) {
                 GestorErrores.getInstancia().agregarError(TipoError.SEMANTICO, "El índice debe ser ENTERO.", linea, columna);
                 return new ResultadoC3D(null, TipoDato.ERROR);
+            }
+
+            // Validación estática de índice fuera de rango cuando el índice (y/o el tamaño) son constantes
+            Integer idxConst = extraerConstanteEntera(exprIndice);
+            if (idxConst != null) {
+                if (idxConst < 0) {
+                    GestorErrores.getInstancia().agregarError(
+                            TipoError.SEMANTICO,
+                            "Índice de arreglo fuera de rango: no se permiten índices negativos (" + idxConst + ").",
+                            linea, columna
+                    );
+                    return new ResultadoC3D(null, TipoDato.ERROR);
+                }
+                if (dimsConocidas != null && i < dimsConocidas.size()) {
+                    int tamDim = dimsConocidas.get(i);
+                    if (tamDim > 0 && idxConst >= tamDim) {
+                        GestorErrores.getInstancia().agregarError(
+                                TipoError.SEMANTICO,
+                                "Índice de arreglo fuera de rango: se intentó acceder al índice " + idxConst
+                                        + " en una dimensión de tamaño " + tamDim + " (rango válido: 0.." + (tamDim - 1) + ").",
+                                linea, columna
+                        );
+                        return new ResultadoC3D(null, TipoDato.ERROR);
+                    }
+                }
             }
 
             if (i > 0) {
@@ -97,5 +128,32 @@ public class AccesoArreglo extends Expresion {
             res.esArreglo = false;
             return res;
         }
+    }
+
+    private List<Integer> obtenerDimensionesConocidas(TablaSimbolos entorno) {
+        if (arregloBase instanceof AccesoVariable) {
+            semantico.Simbolo sim = entorno.buscar(((AccesoVariable) arregloBase).id);
+            if (sim != null && sim.dimensionesArreglo != null && !sim.dimensionesArreglo.isEmpty()) {
+                return sim.dimensionesArreglo;
+            }
+        }
+        return null;
+    }
+
+    public static Integer extraerConstanteEntera(Expresion expr) {
+        if (expr instanceof Primitivo) {
+            Primitivo p = (Primitivo) expr;
+            if (p.tipo == TipoDato.ENTERO && p.valor instanceof Integer) {
+                return (Integer) p.valor;
+            }
+        } else if (expr instanceof OperacionUnaria) {
+            OperacionUnaria u = (OperacionUnaria) expr;
+            Integer sub = extraerConstanteEntera(u.expr);
+            if (sub != null) {
+                if ("-".equals(u.operador)) return -sub;
+                if ("+".equals(u.operador)) return sub;
+            }
+        }
+        return null;
     }
 }

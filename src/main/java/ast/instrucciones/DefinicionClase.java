@@ -69,15 +69,24 @@ public class DefinicionClase extends Instruccion {
         }
 
         // Registrar Atributos Propios y construir V-Table (Polimorfismo + Sobrecarga)
+        java.util.Set<String> atributosPropios = new java.util.HashSet<>();
         for (Instruccion miembro : miembros) {
             if (miembro instanceof DeclaracionAtributo) {
                 DeclaracionAtributo attr = (DeclaracionAtributo) miembro;
+                if (!atributosPropios.add(attr.idVariable)) {
+                    GestorErrores.getInstancia().agregarError(
+                            TipoError.SEMANTICO,
+                            "Atributo duplicado: '" + attr.idVariable + "' ya ha sido definido en '" + nombreClase + "'.",
+                            attr.linea, attr.columna
+                    );
+                    continue;
+                }
                 String tipoString = attr.tipoObjeto != null ? attr.tipoObjeto : attr.tipo.toString();
                 Simbolo simAttr = new Simbolo(attr.idVariable, tipoString, "Atributo", attr.visibilidad, null);
                 simAttr.clasePropietaria = nombreClase;
 
                 if (attr.esArreglo) {
-                    simAttr.dimensionesArreglo.add(1);
+                    simAttr.dimensionesArreglo.add(-1);
                     semantico.TablaTipos.getInstancia().registrarTipoArreglo(tipoString, 1);
                 }
 
@@ -104,7 +113,7 @@ public class DefinicionClase extends Instruccion {
                 simMetodo.firmaMetodo = firmaMetodo;
                 simMetodo.clasePropietaria = nombreClase;
                 if (met.retornaArreglo) {
-                    simMetodo.dimensionesArreglo.add(1);
+                    simMetodo.dimensionesArreglo.add(-1);
                 }
 
                 // Pre-registrar firma de parámetros ('this' + parámetros formales) para soportar llamadas adelantadas y sobrecarga
@@ -114,7 +123,7 @@ public class DefinicionClase extends Instruccion {
                         String tipoParamStr = (p.tipo == semantico.TipoDato.OBJETO && p.tipoObjeto != null) ? p.tipoObjeto : p.tipo.toString();
                         Simbolo simParam = new Simbolo(p.id, tipoParamStr, "Variable");
                         if (p.esArreglo) {
-                            simParam.dimensionesArreglo.add(1);
+                            simParam.dimensionesArreglo.add(-1);
                         }
                         simMetodo.parametros.add(simParam);
                     }
@@ -132,6 +141,20 @@ public class DefinicionClase extends Instruccion {
                     );
                 }
                 if (indexOverride != -1) {
+                    // Validar compatibilidad del tipo de retorno al sobrescribir un método del padre
+                    if (clasePadre != null && !clasePadre.isEmpty()) {
+                        TablaSimbolos envPadre = GeneradorC3D.getInstancia().obtenerEntornoClase(clasePadre);
+                        Simbolo metPadre = (envPadre != null) ? envPadre.buscarLocal(firmaMetodo) : null;
+                        if (metPadre != null && metPadre.tipo != null && !metPadre.tipo.equals(tipoRetornoStr)
+                                && !semantico.ValidadorAcceso.esSubclaseDe(entornoGlobal, tipoRetornoStr, metPadre.tipo)) {
+                            GestorErrores.getInstancia().agregarError(
+                                    TipoError.SEMANTICO,
+                                    "Sobrescritura inválida en '" + nombreClase + "." + met.idMetodo
+                                            + "': el tipo de retorno '" + tipoRetornoStr + "' es incompatible con '" + metPadre.tipo + "' de la clase padre.",
+                                    met.linea, met.columna
+                            );
+                        }
+                    }
                     vTableEtiquetasC3D.set(indexOverride, etiquetaC3D);
                 } else {
                     vTableFirmas.add(firmaMetodo);

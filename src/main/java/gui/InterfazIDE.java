@@ -558,36 +558,53 @@ public class InterfazIDE extends Application {
         // PASADA 1: Registrar Clases y Estructuras
         for (Instruccion inst : astGlobal) {
             if (inst instanceof ast.instrucciones.DefinicionClase) {
+                if (inst.archivoOrigen != null) {
+                    errores.GestorErrores.getInstancia().setArchivoActual(inst.archivoOrigen);
+                }
                 inst.generar(entornoGlobal);
             }
         }
 
-        // PRÓLOGO C3D: Salto incondicional al main
+        // C3D: Salto al main
         GeneradorC3D.getInstancia().agregarCuarteta(new cuartetas.SaltoIncondicional3D("inicio_main"));
 
         // PASADA 2: Generar cuerpo de funciones y métodos
         GeneradorC3D.getInstancia().iniciarGeneracionFuncion();
         for (Instruccion inst : astGlobal) {
             if (inst instanceof ast.instrucciones.DefinicionClase) {
+                if (inst.archivoOrigen != null) {
+                    errores.GestorErrores.getInstancia().setArchivoActual(inst.archivoOrigen);
+                }
                 ((ast.instrucciones.DefinicionClase) inst).generarCuerpoMetodos(entornoGlobal);
             } else if (inst instanceof ast.instrucciones.DefinicionFuncion
                     || inst instanceof ast.instrucciones.DefinicionMetodo) {
+                if (inst.archivoOrigen != null) {
+                    errores.GestorErrores.getInstancia().setArchivoActual(inst.archivoOrigen);
+                }
                 inst.generar(entornoGlobal);
             }
         }
         GeneradorC3D.getInstancia().finalizarGeneracionFuncion();
 
         // PASADA 3: Generar MAIN
+        errores.GestorErrores.getInstancia().setArchivoActual(archivoPrincipal.getName());
         GeneradorC3D.getInstancia().agregarCuarteta(new cuartetas.DefinicionEtiqueta3D("inicio_main"));
+        List<Instruccion> instruccionesMain = new ArrayList<>();
         for (Instruccion inst : astGlobal) {
             if (inst != null
                     && !(inst instanceof ast.instrucciones.DefinicionClase)
                     && !(inst instanceof ast.instrucciones.DefinicionFuncion)
                     && !(inst instanceof ast.instrucciones.DefinicionMetodo)
                     && !(inst instanceof ast.instrucciones.ImportarArchivo)) {
+                instruccionesMain.add(inst);
+                if (inst.archivoOrigen != null) {
+                    errores.GestorErrores.getInstancia().setArchivoActual(inst.archivoOrigen);
+                }
                 inst.generar(entornoGlobal);
             }
         }
+        errores.GestorErrores.getInstancia().setArchivoActual(archivoPrincipal.getName());
+        semantico.AnalizadorFlujo.validarBloquePrincipal(instruccionesMain);
 
         if (errores.GestorErrores.getInstancia().hayErrores()) {
             imprimirErrores();

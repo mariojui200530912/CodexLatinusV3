@@ -59,7 +59,7 @@ public class DefinicionMetodo extends Instruccion {
         String tipoStr = (tipoRetorno == TipoDato.OBJETO && tipoObjetoRetorno != null) ? tipoObjetoRetorno : tipoRetorno.toString();
         Simbolo simRetorno = new Simbolo("$retorno", tipoStr, "Metadato");
         if (this.retornaArreglo) {
-            simRetorno.dimensionesArreglo.add(1);
+            simRetorno.dimensionesArreglo.add(-1);
             semantico.TablaTipos.getInstancia().registrarTipoArreglo(tipoStr, 1);
         }
         simRetorno.direccionMemoria = 0;
@@ -68,6 +68,12 @@ public class DefinicionMetodo extends Instruccion {
         Simbolo simThis = new Simbolo("this", nombreClase, "Variable");
         entornoLocal.insertar(simThis);
         simMetodo.parametros.add(simThis);
+
+        if (tipoRetorno == TipoDato.OBJETO && tipoObjetoRetorno != null && entornoClase.buscarClase(tipoObjetoRetorno) == null) {
+            GestorErrores.getInstancia().agregarError(
+                    TipoError.SEMANTICO, "El tipo de retorno '" + tipoObjetoRetorno + "' en el método '" + idMetodo + "' no está definido.", linea, columna
+            );
+        }
 
         if (parametros != null) {
             Set<String> nombresParametros = new HashSet<>();
@@ -78,11 +84,16 @@ public class DefinicionMetodo extends Instruccion {
                     );
                     continue;
                 }
+                if (param.tipo == TipoDato.OBJETO && param.tipoObjeto != null && entornoClase.buscarClase(param.tipoObjeto) == null) {
+                    GestorErrores.getInstancia().agregarError(
+                            TipoError.SEMANTICO, "El tipo '" + param.tipoObjeto + "' del parámetro '" + param.id + "' en '" + idMetodo + "' no está definido.", linea, columna
+                    );
+                }
 
                 String tipoParamStr = (param.tipo == TipoDato.OBJETO) ? param.tipoObjeto : param.tipo.toString();
                 Simbolo simParam = new Simbolo(param.id, tipoParamStr, "Variable");
                 if (param.esArreglo) {
-                    simParam.dimensionesArreglo.add(1);
+                    simParam.dimensionesArreglo.add(-1);
                     semantico.TablaTipos.getInstancia().registrarTipoArreglo(tipoParamStr, 1);
                 }
 
@@ -94,6 +105,11 @@ public class DefinicionMetodo extends Instruccion {
         gen.agregarCuarteta(new DefinicionEtiqueta3D(nombreUnicoMetodo));
 
         gen.agregarCuarteta(new cuartetas.GuardarReturnAddress());
+
+        boolean esConstructor = idMetodo.equals(nombreClase);
+        semantico.AnalizadorFlujo.validarFuncionOMetodo(
+                bloque, !esConstructor && tipoRetorno != TipoDato.VOID, nombreClase + "." + idMetodo, linea, columna
+        );
 
         if (bloque != null) {
             for (Instruccion inst : bloque) {

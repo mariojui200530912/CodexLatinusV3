@@ -41,6 +41,7 @@ public class NodoSwitch extends Instruccion {
         }
 
         if (casos != null) {
+            java.util.Set<String> casosLiteralesVistos = new java.util.HashSet<>();
             for (NodoCaso caso : casos) {
                 ResultadoC3D resCaso = (ResultadoC3D) caso.expresion.generar(entorno);
                 if (resCaso != null && resCaso.tipo != TipoDato.ERROR) {
@@ -51,6 +52,17 @@ public class NodoSwitch extends Instruccion {
                                 caso.linea, caso.columna
                         );
                         continue;
+                    }
+                    if (resCaso.valorC3D instanceof cuartetas.Literal3D) {
+                        String valLit = resCaso.valorC3D.obtenerValor();
+                        if (!casosLiteralesVistos.add(valLit)) {
+                            GestorErrores.getInstancia().agregarError(
+                                    TipoError.SEMANTICO,
+                                    "Etiqueta 'caso'/'case' duplicada con valor '" + valLit + "' en 'switch'/'elegir'.",
+                                    caso.linea, caso.columna
+                            );
+                            continue;
+                        }
                     }
                     gen.agregarCuarteta(new Condicional3D(resPrincipal.valorC3D, resCaso.valorC3D, "==", caso.etiquetaBloque));
                 }
