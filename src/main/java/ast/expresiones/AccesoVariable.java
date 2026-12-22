@@ -35,20 +35,7 @@ public class AccesoVariable extends Expresion {
 
         this.tipo = ValidadorTipos.parsearTipo(sim.tipo);
 
-        boolean esAtributo = "Atributo".equals(sim.categoria);
-
-        if (!esAtributo) {
-            TablaSimbolos temp = entorno;
-            while (temp != null) {
-                if (temp.tabla.containsKey(id) && temp.nombreEntorno.startsWith("Clase_")) {
-                    esAtributo = true;
-                    break;
-                }
-                temp = temp.padre;
-            }
-        }
-
-        if (esAtributo) {
+        if (entorno.esAtributo(id)) {
             if (!semantico.ValidadorAcceso.puedeAccederMiembro(entorno, sim, "atributo", linea, columna)) {
                 return new ResultadoC3D(null, TipoDato.ERROR);
             }

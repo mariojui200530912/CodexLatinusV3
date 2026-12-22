@@ -11,7 +11,6 @@ import cuartetas.SetStack3D;
 import errores.GestorErrores;
 import errores.TipoError;
 import generador.GeneradorC3D;
-import semantico.Simbolo;
 import semantico.TablaSimbolos;
 import semantico.TipoDato;
 import semantico.ValidadorTipos;
@@ -95,22 +94,7 @@ public class Asignacion extends Instruccion {
             gen.agregarCuarteta(new SetHeap3D(resDestino.valorC3D, valorFinal));
         } else if (destino instanceof AccesoVariable) {
             String idVar = ((AccesoVariable) destino).id;
-            Simbolo sim = entorno.buscar(idVar);
-
-            boolean esAtributo = sim != null && "Atributo".equals(sim.categoria);
-
-            if (!esAtributo) {
-                TablaSimbolos temp = entorno;
-                while (temp != null) {
-                    if (temp.tabla.containsKey(idVar) && temp.nombreEntorno.startsWith("Clase_")) {
-                        esAtributo = true;
-                        break;
-                    }
-                    temp = temp.padre;
-                }
-            }
-
-            if (esAtributo) {
+            if (entorno.esAtributo(idVar)) {
                 gen.agregarCuarteta(new SetHeap3D(resDestino.valorC3D, valorFinal));
             } else {
                 gen.agregarCuarteta(new SetStack3D(resDestino.valorC3D, valorFinal));

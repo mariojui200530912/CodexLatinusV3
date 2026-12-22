@@ -19,8 +19,6 @@ public class Simbolo {
     public String paquete; // Paquete declarado en Zetariano (ej. "animales")
     public String firmaMetodo; // Firma única para sobrecarga (ej. "sumar__ENTERO_ENTERO")
 
-    public boolean esReferencia; // Para objetos o arreglos pasados por referencia
-
     public List<String> vTableFirmas;
     public List<String> vTableEtiquetasC3D;
 
@@ -38,7 +36,6 @@ public class Simbolo {
         this.tamano = 1;
         this.dimensionesArreglo = new ArrayList<>();
         this.parametros = new ArrayList<>();
-        this.esReferencia = false;
         this.vTableFirmas = new ArrayList<>();
         this.vTableEtiquetasC3D = new ArrayList<>();
     }

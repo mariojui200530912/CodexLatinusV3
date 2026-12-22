@@ -98,13 +98,24 @@ public class TablaSimbolos {
         return null;
     }
 
-    // METODOS RECURSIVOS PARA CONTROL DE FLUJO
-    public boolean estoyEnCiclo() {
-        if (this.esCiclo) return true;
-        if (this.padre != null) return this.padre.estoyEnCiclo();
+    /**
+     * Determina si el identificador 'id' se resuelve hacia un atributo de clase (Heap)
+     * o hacia una variable/parámetro local (Stack), respetando el shadowing local.
+     */
+    public boolean esAtributo(String id) {
+        TablaSimbolos cursor = this;
+        while (cursor != null) {
+            if (cursor.tabla.containsKey(id)) {
+                Simbolo sim = cursor.tabla.get(id);
+                return "Atributo".equals(sim.categoria)
+                        || (cursor.nombreEntorno != null && cursor.nombreEntorno.startsWith("Clase_"));
+            }
+            cursor = cursor.padre;
+        }
         return false;
     }
 
+    // METODOS RECURSIVOS PARA CONTROL DE FLUJO
     public String obtenerEtiquetaBreak() {
         if (this.etiquetaBreak != null && !this.etiquetaBreak.isEmpty()) return this.etiquetaBreak;
         if (this.padre != null) return this.padre.obtenerEtiquetaBreak();

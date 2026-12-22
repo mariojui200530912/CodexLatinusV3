@@ -119,10 +119,6 @@ public class ValidadorTipos {
         }
     }
 
-    public static int obtenerPeso(String tipoString) {
-        return obtenerPeso(parsearTipo(tipoString));
-    }
-
     /**
      * Valida compatibilidad completa (primitivos, arreglos, null y jerarquía de clases/herencia)
      * entre un destino esperado y un ResultadoC3D origen. Reporta el error semántico si falla.

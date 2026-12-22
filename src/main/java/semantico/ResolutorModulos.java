@@ -6,6 +6,7 @@ import ast.instrucciones.ImportarArchivo;
 import ast.piglatin.PigLatinCustomVisitor;
 import ast.y.LenguajeYCustomVisitor;
 import ast.zetariano.ZetarianoCustomVisitor;
+import errores.CodexErrorListener;
 import errores.GestorErrores;
 import errores.TipoError;
 import gramaticas.pigLatin.PigLatinLexer;
@@ -33,44 +34,34 @@ public class ResolutorModulos {
             GestorErrores.getInstancia().setArchivoActual(archivo.getName());
             CharStream input = CharStreams.fromString(codigo);
 
-            BaseErrorListener errorListener = new BaseErrorListener() {
-                @Override
-                public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol,
-                                        int line, int charPositionInLine, String msg, RecognitionException e) {
-                    GestorErrores.getInstancia().agregarError(
-                            TipoError.SINTACTICO, msg, line, charPositionInLine, archivo.getName()
-                    );
-                }
-            };
-
             String nombre = archivo.getName().toLowerCase();
             if (nombre.endsWith(".pig")) {
                 PigLatinLexer lexer = new PigLatinLexer(input);
                 lexer.removeErrorListeners();
-                lexer.addErrorListener(errorListener);
+                lexer.addErrorListener(CodexErrorListener.INSTANCE);
                 PigLatinParser parser = new PigLatinParser(new CommonTokenStream(lexer));
                 parser.removeErrorListeners();
-                parser.addErrorListener(errorListener);
+                parser.addErrorListener(CodexErrorListener.INSTANCE);
                 ParseTree arbol = parser.programa();
                 if (parser.getNumberOfSyntaxErrors() > 0) return null;
                 return (List<Instruccion>) new PigLatinCustomVisitor().visit(arbol);
             } else if (nombre.endsWith(".z")) {
                 ZetarianoLexer lexer = new ZetarianoLexer(input);
                 lexer.removeErrorListeners();
-                lexer.addErrorListener(errorListener);
+                lexer.addErrorListener(CodexErrorListener.INSTANCE);
                 ZetarianoParser parser = new ZetarianoParser(new CommonTokenStream(lexer));
                 parser.removeErrorListeners();
-                parser.addErrorListener(errorListener);
+                parser.addErrorListener(CodexErrorListener.INSTANCE);
                 ParseTree arbol = parser.programa();
                 if (parser.getNumberOfSyntaxErrors() > 0) return null;
                 return (List<Instruccion>) new ZetarianoCustomVisitor().visit(arbol);
             } else if (nombre.endsWith(".y")) {
                 LenguajeYLexer lexer = new LenguajeYLexer(input);
                 lexer.removeErrorListeners();
-                lexer.addErrorListener(errorListener);
+                lexer.addErrorListener(CodexErrorListener.INSTANCE);
                 LenguajeYParser parser = new LenguajeYParser(new CommonTokenStream(lexer));
                 parser.removeErrorListeners();
-                parser.addErrorListener(errorListener);
+                parser.addErrorListener(CodexErrorListener.INSTANCE);
                 ParseTree arbol = parser.programa();
                 if (parser.getNumberOfSyntaxErrors() > 0) return null;
                 return (List<Instruccion>) new LenguajeYCustomVisitor().visit(arbol);

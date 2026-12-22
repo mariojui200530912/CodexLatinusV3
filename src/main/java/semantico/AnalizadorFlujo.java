@@ -7,7 +7,7 @@ import errores.TipoError;
 
 import java.util.List;
 
-// Analizador estático de flujo de control:  1. Detecta código inalcanzable después de return / break / continue. * 2. Verifica que toda función o metodo con retorno no-void retorne un valor en todos sus caminos.
+// Analizador estático de flujo de control:
 
 public class AnalizadorFlujo {
 
@@ -20,6 +20,8 @@ public class AnalizadorFlujo {
             this.terminado = terminado;
         }
     }
+
+    // Verifica que toda función o metodo con retorno no-void retorne un valor en todos sus caminos.
 
     public static void validarFuncionOMetodo(List<Instruccion> bloque, boolean exigirRetorno,
                                              String nombre, int linea, int columna) {
@@ -36,6 +38,8 @@ public class AnalizadorFlujo {
     public static void validarBloquePrincipal(List<Instruccion> instrucciones) {
         analizarBloque(instrucciones);
     }
+
+    // Detecta código inalcanzable después de return / break / continue.
 
     private static ResultadoFlujo analizarBloque(List<Instruccion> instrucciones) {
         if (instrucciones == null || instrucciones.isEmpty()) {

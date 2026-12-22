@@ -52,9 +52,6 @@ public class FormateadorCuartetas {
         if (c instanceof Goto3D) {
             return new String[]{"goto", "-", "-", ((Goto3D) c).etiqueta};
         }
-        if (c instanceof SaltoIncondicional3D) {
-            return new String[]{"goto", "-", "-", ((SaltoIncondicional3D) c).etiqueta};
-        }
         if (c instanceof DefinicionEtiqueta3D) {
             return new String[]{"label", "-", "-", ((DefinicionEtiqueta3D) c).etiqueta};
         }

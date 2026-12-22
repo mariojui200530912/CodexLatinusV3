@@ -76,9 +76,7 @@ public class NodoIncrementoDecremento extends Instruccion {
         // Guardar de vuelta
         if (destino instanceof AccesoVariable) {
             String idVar = ((AccesoVariable) destino).id;
-            semantico.Simbolo sim = entorno.buscar(idVar);
-            boolean esAtributo = sim != null && "Atributo".equals(sim.categoria);
-            if (esAtributo) {
+            if (entorno.esAtributo(idVar)) {
                 gen.agregarCuarteta(new SetHeap3D(resDireccion.valorC3D, t_nuevoValor));
             } else {
                 gen.agregarCuarteta(new SetStack3D(resDireccion.valorC3D, t_nuevoValor));

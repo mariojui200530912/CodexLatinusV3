@@ -1,14 +1,9 @@
 package gui;
 
-import ast.Instruccion;
+import generador.Compilador;
 import generador.EjecutorCodigo;
-import generador.FormateadorCuartetas;
-import generador.GeneradorC3D;
-import generador.TraductorC;
-import generador.TraductorRiscV;
 import javafx.application.Application;
 import javafx.application.Platform;
-import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
@@ -432,17 +427,7 @@ public class InterfazIDE extends Application {
     }
 
     private TableView<String[]> crearTablaColumnas(String[] nombres, int[] anchos) {
-        TableView<String[]> tabla = new TableView<>();
-        for (int i = 0; i < nombres.length; i++) {
-            final int colIdx = i;
-            TableColumn<String[], String> col = new TableColumn<>(nombres[i]);
-            col.setCellValueFactory(data -> new SimpleStringProperty(
-                    colIdx < data.getValue().length ? data.getValue()[colIdx] : ""
-            ));
-            col.setPrefWidth(anchos[i]);
-            tabla.getColumns().add(col);
-        }
-        return tabla;
+        return DialogosTablas.crearTablaColumnas(nombres, anchos);
     }
 
     // =========================================================================
@@ -535,124 +520,43 @@ public class InterfazIDE extends Application {
 
         lblEstadoGlobal.setText("Compilando " + archivoPrincipal.getName() + "...");
         consola.appendText("--- INICIANDO COMPILACIÓN (RESOLVIENDO DEPENDENCIAS) ---\n");
-
-        GeneradorC3D.getInstancia().limpiar();
-        errores.GestorErrores.getInstancia().limpiarErrores();
-        semantico.TablaTipos.getInstancia().reiniciar();
         this.entornoGlobalActual = null;
 
-        List<Instruccion> astGlobal = semantico.ResolutorModulos.resolverProyecto(
+        Compilador.ResultadoCompilacion resultado = Compilador.compilarProyecto(
                 archivoPrincipal,
                 directorioRaiz,
                 msg -> consola.appendText(msg + "\n")
         );
+        this.entornoGlobalActual = resultado.entornoGlobal;
 
-        if (astGlobal == null || errores.GestorErrores.getInstancia().hayErrores()) {
+        if (!resultado.exitoso) {
             imprimirErrores();
             return;
         }
 
-        semantico.TablaSimbolos entornoGlobal = new semantico.TablaSimbolos(null, "Global");
-        this.entornoGlobalActual = entornoGlobal;
+        datosCuartetas.setAll(resultado.filasCuartetas);
+        tabCuartetas.setText("Cuartetas (" + resultado.filasCuartetas.size() + ")");
+        visorCodigoC.setText(resultado.codigoC);
+        visorRiscV.setText(resultado.codigoRiscV);
 
-        // PASADA 1: Registrar Clases y Estructuras
-        for (Instruccion inst : astGlobal) {
-            if (inst instanceof ast.instrucciones.DefinicionClase) {
-                if (inst.archivoOrigen != null) {
-                    errores.GestorErrores.getInstancia().setArchivoActual(inst.archivoOrigen);
-                }
-                inst.generar(entornoGlobal);
-            }
-        }
-
-        // C3D: Salto al main
-        GeneradorC3D.getInstancia().agregarCuarteta(new cuartetas.SaltoIncondicional3D("inicio_main"));
-
-        // PASADA 2: Generar cuerpo de funciones y métodos
-        GeneradorC3D.getInstancia().iniciarGeneracionFuncion();
-        for (Instruccion inst : astGlobal) {
-            if (inst instanceof ast.instrucciones.DefinicionClase) {
-                if (inst.archivoOrigen != null) {
-                    errores.GestorErrores.getInstancia().setArchivoActual(inst.archivoOrigen);
-                }
-                ((ast.instrucciones.DefinicionClase) inst).generarCuerpoMetodos(entornoGlobal);
-            } else if (inst instanceof ast.instrucciones.DefinicionFuncion
-                    || inst instanceof ast.instrucciones.DefinicionMetodo) {
-                if (inst.archivoOrigen != null) {
-                    errores.GestorErrores.getInstancia().setArchivoActual(inst.archivoOrigen);
-                }
-                inst.generar(entornoGlobal);
-            }
-        }
-        GeneradorC3D.getInstancia().finalizarGeneracionFuncion();
-
-        // PASADA 3: Generar MAIN
-        errores.GestorErrores.getInstancia().setArchivoActual(archivoPrincipal.getName());
-        GeneradorC3D.getInstancia().agregarCuarteta(new cuartetas.DefinicionEtiqueta3D("inicio_main"));
-        List<Instruccion> instruccionesMain = new ArrayList<>();
-        for (Instruccion inst : astGlobal) {
-            if (inst != null
-                    && !(inst instanceof ast.instrucciones.DefinicionClase)
-                    && !(inst instanceof ast.instrucciones.DefinicionFuncion)
-                    && !(inst instanceof ast.instrucciones.DefinicionMetodo)
-                    && !(inst instanceof ast.instrucciones.ImportarArchivo)) {
-                instruccionesMain.add(inst);
-                if (inst.archivoOrigen != null) {
-                    errores.GestorErrores.getInstancia().setArchivoActual(inst.archivoOrigen);
-                }
-                inst.generar(entornoGlobal);
-            }
-        }
-        errores.GestorErrores.getInstancia().setArchivoActual(archivoPrincipal.getName());
-        semantico.AnalizadorFlujo.validarBloquePrincipal(instruccionesMain);
-
-        if (errores.GestorErrores.getInstancia().hayErrores()) {
-            imprimirErrores();
-        } else {
-            generarArchivosSalida(directorioRaiz);
-        }
-    }
-
-    private void generarArchivosSalida(File directorioRaiz) {
-        GeneradorC3D gen = GeneradorC3D.getInstancia();
-        List<cuartetas.Cuarteta> cuartetas = gen.getCuartetas();
-        List<String[]> filasCuartetas = FormateadorCuartetas.aTabla(cuartetas);
-        String textoCuartetas = FormateadorCuartetas.obtenerTextoCuartetas(cuartetas);
-        TraductorC traductorC = new TraductorC(gen.getContadorTemporales());
-        String codigoC3D = traductorC.traducir(gen.getCodigoFunciones(), gen.getCodigoMain());
-        TraductorRiscV traductorRiscV = new TraductorRiscV(gen.getContadorTemporales());
-        String codigoRiscV = traductorRiscV.traducir(cuartetas);
-
-        datosCuartetas.setAll(filasCuartetas);
-        tabCuartetas.setText("Cuartetas (" + filasCuartetas.size() + ")");
-        visorCodigoC.setText(codigoC3D);
-        visorRiscV.setText(codigoRiscV);
-
-        try {
-            File archivoCuartetas = new File(directorioRaiz, "salida_cuartetas.txt");
-            File archivoC = new File(directorioRaiz, "salida_c3d.c");
-            File archivoRiscV = new File(directorioRaiz, "salida_riscv.s");
-
-            Files.writeString(archivoCuartetas.toPath(), textoCuartetas);
-            Files.writeString(archivoC.toPath(), codigoC3D);
-            Files.writeString(archivoRiscV.toPath(), codigoRiscV);
-
-            this.ultimoArchivoC = archivoC;
-            this.ultimoArchivoRiscV = archivoRiscV;
-
-            lblEstadoGlobal.setText("✔ Compilación exitosa — " + filasCuartetas.size() + " cuartetas generadas.");
-            consola.appendText("✔ COMPILACIÓN EXITOSA.\n");
-            consola.appendText("  • Cuartetas generadas: " + filasCuartetas.size() + " (" + archivoCuartetas.getName() + ")\n");
-            consola.appendText("  • Código C guardado en: " + archivoC.getAbsolutePath() + "\n");
-            consola.appendText("  • RISC-V guardado en:   " + archivoRiscV.getAbsolutePath() + "\n");
-            consola.appendText("Usa '⚙ Ejecutar C' o '🚀 Ejecutar RISC-V' para correr el programa.\n");
-
-            refrescarArbol();
-            actualizarEstadoBotones(gestorPestanas.getSelectionModel().getSelectedItem());
-        } catch (IOException e) {
+        if (resultado.errorEscritura != null) {
             lblEstadoGlobal.setText("✖ Error al guardar archivos de salida.");
-            consola.appendText("✖ Error al guardar archivos de salida: " + e.getMessage() + "\n");
+            consola.appendText("✖ Error al guardar archivos de salida: " + resultado.errorEscritura + "\n");
+            return;
         }
+
+        this.ultimoArchivoC = resultado.archivoC;
+        this.ultimoArchivoRiscV = resultado.archivoRiscV;
+
+        lblEstadoGlobal.setText("✔ Compilación exitosa — " + resultado.filasCuartetas.size() + " cuartetas generadas.");
+        consola.appendText("✔ COMPILACIÓN EXITOSA.\n");
+        consola.appendText("  • Cuartetas generadas: " + resultado.filasCuartetas.size() + " (" + resultado.archivoCuartetas.getName() + ")\n");
+        consola.appendText("  • Código C guardado en: " + resultado.archivoC.getAbsolutePath() + "\n");
+        consola.appendText("  • RISC-V guardado en:   " + resultado.archivoRiscV.getAbsolutePath() + "\n");
+        consola.appendText("Usa '⚙ Ejecutar C' o '🚀 Ejecutar RISC-V' para correr el programa.\n");
+
+        refrescarArbol();
+        actualizarEstadoBotones(gestorPestanas.getSelectionModel().getSelectedItem());
     }
 
     // =========================================================================
@@ -846,166 +750,11 @@ public class InterfazIDE extends Application {
     // =========================================================================
 
     private void mostrarTablaSimbolos() {
-        if (entornoGlobalActual == null) {
-            Alert alert = new Alert(Alert.AlertType.WARNING, "Debes compilar el código exitosamente primero para generar la tabla.");
-            alert.show();
-            return;
-        }
-
-        Stage stageTabla = new Stage();
-        stageTabla.setTitle("Tabla de Símbolos (Memoria, Scopes y Paquetes)");
-
-        ObservableList<String[]> datosSimbolos = FXCollections.observableArrayList();
-        List<String[]> filas = new ArrayList<>();
-        recolectarSimbolosRecursivo(entornoGlobalActual, filas);
-        datosSimbolos.addAll(filas);
-
-        FilteredList<String[]> filtrados = new FilteredList<>(datosSimbolos, f -> true);
-        TableView<String[]> tablaUI = crearTablaColumnas(
-                new String[]{"Entorno", "Identificador", "Firma", "Tipo", "Categoría", "Visibilidad", "Paquete", "Dir. Memoria", "Tamaño"},
-                new int[]{140, 110, 160, 95, 90, 90, 100, 85, 70}
-        );
-        tablaUI.setItems(filtrados);
-
-        TextField filtroSim = new TextField();
-        filtroSim.setPromptText("Buscar símbolo por nombre, entorno, tipo o paquete...");
-        HBox.setHgrow(filtroSim, Priority.ALWAYS);
-        filtroSim.textProperty().addListener((obs, o, q) -> {
-            String busq = q == null ? "" : q.trim().toLowerCase();
-            filtrados.setPredicate(f -> {
-                if (busq.isEmpty()) return true;
-                for (String c : f) if (c != null && c.toLowerCase().contains(busq)) return true;
-                return false;
-            });
-        });
-
-        HBox barra = new HBox(8, new Label("🔍"), filtroSim);
-        barra.getStyleClass().add("search-bar");
-
-        BorderPane cont = new BorderPane(tablaUI);
-        cont.setTop(barra);
-
-        Scene scene = new Scene(cont, 1000, 540);
-        aplicarTemaOscuro(scene);
-        stageTabla.setScene(scene);
-        stageTabla.show();
+        DialogosTablas.mostrarTablaSimbolos(entornoGlobalActual, this::aplicarTemaOscuro);
     }
 
     private void mostrarTablaTipos() {
-        Stage stageTipos = new Stage();
-        stageTipos.setTitle("Tabla de Tipos y Compatibilidad");
-
-        // --- TAB 1: TIPOS REGISTRADOS (desde semantico.TablaTipos) ---
-        ObservableList<String[]> datosTipos = FXCollections.observableArrayList(
-                semantico.TablaTipos.getInstancia().aFilasTabla()
-        );
-
-        FilteredList<String[]> tiposFiltrados = new FilteredList<>(datosTipos, f -> true);
-        TableView<String[]> tablaTipos = crearTablaColumnas(
-                new String[]{"Tipo", "Categoría", "Equivalencias (.y / .z / .pig)", "Padre / Base", "Paquete", "Visibilidad", "Tamaño", "Peso", "Detalles / Miembros"},
-                new int[]{125, 115, 220, 110, 95, 85, 115, 55, 240}
-        );
-        tablaTipos.setItems(tiposFiltrados);
-
-        TextField filtroTipos = new TextField();
-        filtroTipos.setPromptText("Buscar tipo por nombre, categoría, equivalencia o paquete...");
-        HBox.setHgrow(filtroTipos, Priority.ALWAYS);
-        filtroTipos.textProperty().addListener((obs, o, q) -> {
-            String busq = q == null ? "" : q.trim().toLowerCase();
-            tiposFiltrados.setPredicate(f -> {
-                if (busq.isEmpty()) return true;
-                for (String c : f) if (c != null && c.toLowerCase().contains(busq)) return true;
-                return false;
-            });
-        });
-
-        HBox barraFiltro = new HBox(8, new Label("🔍"), filtroTipos);
-        barraFiltro.getStyleClass().add("search-bar");
-
-        BorderPane panelTipos = new BorderPane(tablaTipos);
-        panelTipos.setTop(barraFiltro);
-
-        // --- TAB 2: MATRICES DE COMPATIBILIDAD (ValidadorTipos) ---
-        semantico.TipoDato[] primitivos = {
-                semantico.TipoDato.ENTERO,
-                semantico.TipoDato.DECIMAL,
-                semantico.TipoDato.BOOLEANO,
-                semantico.TipoDato.CARACTER,
-                semantico.TipoDato.CADENA
-        };
-
-        TableView<String[]> tablaSuma = construirMatrizTipos("Suma (+)", primitivos,
-                (a, b) -> semantico.ValidadorTipos.operarSuma(a, b).toString());
-        TableView<String[]> tablaArit = construirMatrizTipos("Aritmética (-, *, /, %)", primitivos,
-                (a, b) -> semantico.ValidadorTipos.operarAritmetica(a, b).toString());
-        TableView<String[]> tablaAsig = construirMatrizTipos("Asignación (Destino = Origen)", primitivos,
-                (a, b) -> semantico.ValidadorTipos.validarAsignacion(a, b) ? "✔ Válido" : "✖ Error");
-
-        VBox panelMatrices = new VBox(10,
-                crearTituloSeccion("Matriz de Suma (+)"), tablaSuma,
-                crearTituloSeccion("Matriz Aritmética (-, *, /, %)"), tablaArit,
-                crearTituloSeccion("Matriz de Asignación (=)   [Además: OBJETO ← NULO y OBJETO ← Subclase son válidos]"), tablaAsig
-        );
-        panelMatrices.setPadding(new Insets(10));
-
-        TabPane tabsTipos = new TabPane(
-                new Tab("Tipos Registrados (" + datosTipos.size() + ")", panelTipos),
-                new Tab("Matrices de Compatibilidad", panelMatrices)
-        );
-        tabsTipos.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-
-        Scene scene = new Scene(tabsTipos, 1180, 620);
-        aplicarTemaOscuro(scene);
-        stageTipos.setScene(scene);
-        stageTipos.show();
-    }
-
-    private Label crearTituloSeccion(String titulo) {
-        Label lbl = new Label(titulo);
-        lbl.setStyle("-fx-text-fill: #9cdcfe; -fx-font-weight: bold; -fx-font-size: 13px;");
-        return lbl;
-    }
-
-    private TableView<String[]> construirMatrizTipos(String esquina, semantico.TipoDato[] tipos,
-                                                     java.util.function.BiFunction<semantico.TipoDato, semantico.TipoDato, String> eval) {
-        String[] headers = new String[tipos.length + 1];
-        int[] anchos = new int[tipos.length + 1];
-        headers[0] = esquina;
-        anchos[0] = 190;
-        for (int i = 0; i < tipos.length; i++) {
-            headers[i + 1] = tipos[i].toString();
-            anchos[i + 1] = 150;
-        }
-        TableView<String[]> tabla = crearTablaColumnas(headers, anchos);
-        tabla.setPrefHeight(175);
-        for (semantico.TipoDato filaTipo : tipos) {
-            String[] fila = new String[tipos.length + 1];
-            fila[0] = filaTipo.toString();
-            for (int j = 0; j < tipos.length; j++) {
-                fila[j + 1] = eval.apply(filaTipo, tipos[j]);
-            }
-            tabla.getItems().add(fila);
-        }
-        return tabla;
-    }
-
-    private void recolectarSimbolosRecursivo(semantico.TablaSimbolos entorno, List<String[]> filas) {
-        for (semantico.Simbolo sim : entorno.tabla.values()) {
-            filas.add(new String[]{
-                    entorno.nombreEntorno,
-                    sim.id,
-                    sim.firmaMetodo != null ? sim.firmaMetodo : sim.id,
-                    sim.tipo,
-                    sim.categoria,
-                    sim.visibilidad,
-                    sim.paquete != null ? sim.paquete : "",
-                    String.valueOf(sim.direccionMemoria),
-                    String.valueOf(sim.tamano)
-            });
-        }
-        for (semantico.TablaSimbolos hijo : entorno.hijos) {
-            recolectarSimbolosRecursivo(hijo, filas);
-        }
+        DialogosTablas.mostrarTablaTipos(this::aplicarTemaOscuro);
     }
 
     private void imprimirErrores() {
